@@ -342,6 +342,62 @@ function ProceduralBikeMesh() {
   );
 }
 
+export function RemoteBikeVisual({
+  leanAngle = 0,
+  wheelSpin = 0,
+  pedalSpin = 0,
+}: {
+  leanAngle?: number;
+  wheelSpin?: number;
+  pedalSpin?: number;
+}) {
+  const frameColor = '#0284c7';
+  const accentColor = '#0f2744';
+
+  return (
+    <group rotation={[0, 0, leanAngle]}>
+      <group position={[0, 0.34, -0.56]} rotation={[wheelSpin, 0, 0]}>
+        <BikeWheel />
+      </group>
+      <FrameTube from={[0, 0.3, -0.06]} to={[0, 0.78, -0.22]} radius={0.024} color={frameColor} />
+      <FrameTube from={[0, 0.3, -0.06]} to={[0, 0.62, 0.36]} radius={0.026} color={frameColor} />
+      <FrameTube from={[0, 0.76, -0.21]} to={[0, 0.76, 0.32]} radius={0.022} color={frameColor} />
+      <FrameTube from={[0, 0.6, 0.37]} to={[0, 0.81, 0.3]} radius={0.028} color={accentColor} />
+      <FrameTube from={[-0.048, 0.34, -0.56]} to={[-0.032, 0.3, -0.06]} radius={0.015} color={frameColor} />
+      <FrameTube from={[0.048, 0.34, -0.56]} to={[0.032, 0.3, -0.06]} radius={0.015} color={frameColor} />
+      <FrameTube from={[-0.048, 0.34, -0.56]} to={[-0.02, 0.75, -0.21]} radius={0.013} color={accentColor} />
+      <FrameTube from={[0.048, 0.34, -0.56]} to={[0.02, 0.75, -0.21]} radius={0.013} color={accentColor} />
+      <FrameTube from={[0, 0.76, -0.22]} to={[0, 0.88, -0.25]} radius={0.016} color="#94a3b8" metalness={0.8} />
+      <mesh position={[0, 0.9, -0.24]} castShadow receiveShadow>
+        <boxGeometry args={[0.14, 0.055, 0.25]} />
+        <meshStandardMaterial color="#18181b" roughness={0.78} />
+      </mesh>
+      <group position={[0, 0.3, -0.06]} rotation={[pedalSpin, 0, 0]}>
+        <mesh position={[-0.075, 0.075, 0]} castShadow>
+          <boxGeometry args={[0.018, 0.16, 0.028]} />
+          <meshStandardMaterial color="#94a3b8" metalness={0.7} roughness={0.3} />
+        </mesh>
+        <mesh position={[0.075, -0.075, 0]} castShadow>
+          <boxGeometry args={[0.018, 0.16, 0.028]} />
+          <meshStandardMaterial color="#94a3b8" metalness={0.7} roughness={0.3} />
+        </mesh>
+      </group>
+      <group position={[0, 0.72, 0.33]}>
+        <FrameTube from={[-0.05, -0.38, 0.23]} to={[-0.04, -0.08, 0.03]} radius={0.017} color={accentColor} />
+        <FrameTube from={[0.05, -0.38, 0.23]} to={[0.04, -0.08, 0.03]} radius={0.017} color={accentColor} />
+        <FrameTube from={[0, 0.07, -0.02]} to={[0, 0.22, -0.02]} radius={0.018} color="#94a3b8" metalness={0.75} />
+        <mesh position={[0, 0.23, -0.02]} rotation={[0, 0, Math.PI / 2]} castShadow>
+          <cylinderGeometry args={[0.016, 0.016, 0.56, 10]} />
+          <meshStandardMaterial color="#cbd5e1" metalness={0.7} roughness={0.3} />
+        </mesh>
+        <group position={[0, -0.38, 0.23]} rotation={[wheelSpin, 0, 0]}>
+          <BikeWheel />
+        </group>
+      </group>
+    </group>
+  );
+}
+
 export function BikeModel() {
   const hasGlb = useBikeModelExists(BIKE_MODEL_URL);
   const fallback = <ProceduralBikeMesh />;

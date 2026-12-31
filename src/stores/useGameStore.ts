@@ -30,10 +30,23 @@ export interface InteractionPrompt {
   payload?: unknown;
 }
 
+export interface PeerSummary {
+  id: string;
+  displayName: string;
+  avatarColor: string;
+  joinedAt: number;
+  isOnBike: boolean;
+  activeInterior: string | null;
+}
+
 export interface MultiplayerState {
   status: 'disconnected' | 'connecting' | 'connected';
   roomId: string | null;
+  selfId: string | null;
+  hostId: string | null;
+  isHost: boolean;
   peerCount: number;
+  peers: PeerSummary[];
 }
 
 export interface BikeState {
@@ -70,6 +83,91 @@ export interface HudToast {
   tone: 'info' | 'success' | 'warning';
 }
 
+export interface RaceLeaderboardEntry {
+  playerId: string;
+  displayName: string;
+  avatarColor: string;
+  checkpointIndex: number;
+  finishedTimeMs: number | null;
+}
+
+export interface BikeRaceState {
+  phase: 'idle' | 'countdown' | 'racing' | 'finished';
+  checkpoints: [number, number][];
+  countdownValue: number;
+  startTimeMs: number;
+  elapsedMs: number;
+  currentCheckpoint: number;
+  leaderboard: RaceLeaderboardEntry[];
+}
+
+export type HideSeekRole = 'seeker' | 'hider' | 'spectator';
+
+export interface BotHider {
+  id: string;
+  name: string;
+  avatarColor: string;
+  position: [number, number, number];
+  yaw: number;
+  tagged: boolean;
+}
+
+export interface HideAndSeekState {
+  phase: 'idle' | 'hiding' | 'seeking' | 'finished';
+  seekerIds: string[];
+  hiderIds: string[];
+  taggedIds: string[];
+  localRole: HideSeekRole;
+  phaseTimeRemainingSec: number;
+  winner: 'seekers' | 'hiders' | null;
+  endReason: string | null;
+  botHiders: BotHider[];
+  soloMode: boolean;
+}
+
+const DEFAULT_DISPLAY_NAME = (() => {
+  try {
+    const saved = localStorage.getItem('campus3d_displayName');
+    if (saved && saved.trim().length > 0) return saved.trim().slice(0, 20);
+  } catch {
+    // ignore storage errors
+  }
+  return `Student-${Math.floor(100 + Math.random() * 900)}`;
+})();
+
+const DEFAULT_AVATAR_COLOR = (() => {
+  try {
+    const saved = localStorage.getItem('campus3d_avatarColor');
+    if (saved && /^#[0-9a-fA-F]{6}$/.test(saved)) return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return '#38bdf8';
+})();
+
+const INITIAL_BIKE_RACE: BikeRaceState = {
+  phase: 'idle',
+  checkpoints: [],
+  countdownValue: 3,
+  startTimeMs: 0,
+  elapsedMs: 0,
+  currentCheckpoint: 0,
+  leaderboard: [],
+};
+
+const INITIAL_HIDE_AND_SEEK: HideAndSeekState = {
+  phase: 'idle',
+  seekerIds: [],
+  hiderIds: [],
+  taggedIds: [],
+  localRole: 'seeker',
+  phaseTimeRemainingSec: 30,
+  winner: null,
+  endReason: null,
+  botHiders: [],
+  soloMode: true,
+};
+
 interface GameStore {
   cameraMode: CameraMode;
   setCameraMode: (mode: CameraMode) => void;
@@ -99,6 +197,18 @@ interface GameStore {
   mapOpen: boolean;
   setMapOpen: (open: boolean) => void;
   toggleMap: () => void;
+  lobbyOpen: boolean;
+  setLobbyOpen: (open: boolean) => void;
+  toggleLobby: () => void;
+
+  displayName: string;
+  setDisplayName: (name: string) => void;
+  avatarColor: string;
+  setAvatarColor: (color: string) => void;
+  voiceEnabled: boolean;
+  setVoiceEnabled: (enabled: boolean) => void;
+  soundMuted: boolean;
+  toggleSoundMuted: () => void;
 
   isPointerLocked: boolean;
   setPointerLocked: (locked: boolean) => void;
@@ -123,6 +233,14 @@ interface GameStore {
 
   activeMiniGame: MiniGameMode;
   setActiveMiniGame: (mode: MiniGameMode) => void;
+
+  bikeRace: BikeRaceState;
+  setBikeRaceState: (partial: Partial<BikeRaceState>) => void;
+  resetBikeRace: () => void;
+
+  hideAndSeek: HideAndSeekState;
+  setHideAndSeekState: (partial: Partial<HideAndSeekState>) => void;
+  resetHideAndSeek: () => void;
 
   playerAnimState: PlayerAnimationState;
   setPlayerAnimState: (state: PlayerAnimationState) => void;
@@ -188,7 +306,34 @@ export const useGameStore = create<GameStore>((set) => ({
   toggleLabels: () => set((s) => ({ labelsVisible: !s.labelsVisible })),
   mapOpen: false,
   setMapOpen: (mapOpen) => set({ mapOpen }),
-  toggleMap: () => set((s) => ({ mapOpen: !s.mapOpen })),
+  toggleMap: () => set((s) => ({ mapOpen: !s.mapOpen, lobbyOpen: false })),
+  lobbyOpen: false,
+  setLobbyOpen: (lobbyOpen) => set({ lobbyOpen }),
+  toggleLobby: () => set((s) => ({ lobbyOpen: !s.lobbyOpen, mapOpen: false })),
+
+  displayName: DEFAULT_DISPLAY_NAME,
+  setDisplayName: (raw) => {
+    const displayName = raw.slice(0, 20);
+    try {
+      localStorage.setItem('campus3d_displayName', displayName);
+    } catch {
+      // ignore storage errors
+    }
+    set({ displayName });
+  },
+  avatarColor: DEFAULT_AVATAR_COLOR,
+  setAvatarColor: (avatarColor) => {
+    try {
+      localStorage.setItem('campus3d_avatarColor', avatarColor);
+    } catch {
+      // ignore storage errors
+    }
+    set({ avatarColor });
+  },
+  voiceEnabled: false,
+  setVoiceEnabled: (voiceEnabled) => set({ voiceEnabled }),
+  soundMuted: false,
+  toggleSoundMuted: () => set((s) => ({ soundMuted: !s.soundMuted })),
 
   isPointerLocked: false,
   setPointerLocked: (isPointerLocked) => set({ isPointerLocked }),
@@ -217,12 +362,30 @@ export const useGameStore = create<GameStore>((set) => ({
     set({ toast: { id: toastSeq++, message, tone } }),
   clearToast: () => set({ toast: null }),
 
-  multiplayer: { status: 'disconnected', roomId: null, peerCount: 0 },
+  multiplayer: {
+    status: 'disconnected',
+    roomId: null,
+    selfId: null,
+    hostId: null,
+    isHost: false,
+    peerCount: 0,
+    peers: [],
+  },
   setMultiplayerState: (partial) =>
     set((s) => ({ multiplayer: { ...s.multiplayer, ...partial } })),
 
   activeMiniGame: 'none',
   setActiveMiniGame: (activeMiniGame) => set({ activeMiniGame }),
+
+  bikeRace: { ...INITIAL_BIKE_RACE },
+  setBikeRaceState: (partial) =>
+    set((s) => ({ bikeRace: { ...s.bikeRace, ...partial } })),
+  resetBikeRace: () => set({ bikeRace: { ...INITIAL_BIKE_RACE } }),
+
+  hideAndSeek: { ...INITIAL_HIDE_AND_SEEK },
+  setHideAndSeekState: (partial) =>
+    set((s) => ({ hideAndSeek: { ...s.hideAndSeek, ...partial } })),
+  resetHideAndSeek: () => set({ hideAndSeek: { ...INITIAL_HIDE_AND_SEEK } }),
 
   playerAnimState: 'idle',
   setPlayerAnimState: (playerAnimState) =>

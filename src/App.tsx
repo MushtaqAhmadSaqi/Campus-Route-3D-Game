@@ -8,6 +8,7 @@ import { CameraRig } from './player/CameraRig';
 import { PlayerController } from './player/PlayerController';
 import { CampusMap } from './ui/CampusMap';
 import { HUD } from './ui/HUD';
+import { MultiplayerLobby } from './ui/MultiplayerLobby';
 import { CampusWorld } from './world/CampusWorld';
 import { LightingSystem } from './world/LightingSystem';
 import { latLonToWorldMeters } from './world/osmProjection';
@@ -50,8 +51,9 @@ export function App() {
           </Physics>
         </Suspense>
       </Canvas>
-      <HUD />
+      <HUD data={campusData} />
       <CampusMap data={campusData} />
+      <MultiplayerLobby data={campusData} />
     </div>
   );
 }

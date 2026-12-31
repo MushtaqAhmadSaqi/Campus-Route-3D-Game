@@ -1,8 +1,14 @@
 import { useEffect, useState } from 'react';
 import { BIKE_CONFIG, TIME_OF_DAY_PRESETS } from '../data/campusConfig';
+import type { CampusOsmData } from '../data/osmTypes';
+import { MiniGameHUD } from '../games/MiniGameHUD';
 import { playerRigState, type PlayerAnimationState } from '../player/playerRigState';
 import { useGameStore, type HudToast } from '../stores/useGameStore';
 import { ControlsHint } from './ControlsHint';
+
+interface HUDProps {
+  data: CampusOsmData;
+}
 
 const ANIM_BADGE_STYLES: Record<PlayerAnimationState, string> = {
   idle: 'text-slate-200',
@@ -63,7 +69,7 @@ function FpsCounter() {
   );
 }
 
-export function HUD() {
+export function HUD({ data }: HUDProps) {
   const cameraMode = useGameStore((s) => s.cameraMode);
   const timeOfDay = useGameStore((s) => s.timeOfDay);
   const isIndoors = useGameStore((s) => s.isIndoors);
@@ -81,6 +87,14 @@ export function HUD() {
   const toast = useGameStore((s) => s.toast);
   const clearToast = useGameStore((s) => s.clearToast);
   const mapOpen = useGameStore((s) => s.mapOpen);
+  const lobbyOpen = useGameStore((s) => s.lobbyOpen);
+  const toggleLobby = useGameStore((s) => s.toggleLobby);
+  const mp = useGameStore((s) => s.multiplayer);
+  const voiceEnabled = useGameStore((s) => s.voiceEnabled);
+  const setVoiceEnabled = useGameStore((s) => s.setVoiceEnabled);
+  const soundMuted = useGameStore((s) => s.soundMuted);
+  const toggleSoundMuted = useGameStore((s) => s.toggleSoundMuted);
+  const showToast = useGameStore((s) => s.showToast);
 
   useEffect(() => {
     if (!toast) return;
@@ -96,6 +110,15 @@ export function HUD() {
   const animLabel =
     playerAnimState.charAt(0).toUpperCase() + playerAnimState.slice(1);
   const speedPct = Math.min(100, Math.round((bikeState.speedKmh / MAX_BIKE_KMH) * 100));
+  const overlayOpen = mapOpen || lobbyOpen;
+
+  const handleMicClick = () => {
+    if (mp.status !== 'connected') {
+      showToast('Join a multiplayer room [P] for voice chat', 'info');
+      return;
+    }
+    setVoiceEnabled(!voiceEnabled);
+  };
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4">
@@ -104,6 +127,9 @@ export function HUD() {
         className="pointer-events-none fixed inset-0 z-50 bg-slate-950 transition-opacity duration-200"
         style={{ opacity: portalFadeOpacity }}
       />
+
+      {/* Active Mini-Game HUD overlays */}
+      <MiniGameHUD data={data} />
 
       {/* Top bar */}
       <div className="flex items-start justify-between gap-4">
@@ -171,12 +197,60 @@ export function HUD() {
           <div />
         )}
 
-        {hudVisible && <FpsCounter />}
+        {hudVisible && (
+          <div className="flex flex-col items-end gap-2">
+            <FpsCounter />
+            <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
+              <button
+                type="button"
+                onClick={toggleLobby}
+                className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-semibold shadow-lg backdrop-blur-md transition ${
+                  mp.status === 'connected'
+                    ? 'border-emerald-400/50 bg-emerald-950/75 text-emerald-200 hover:bg-emerald-900/80'
+                    : 'border-white/15 bg-slate-950/70 text-white hover:bg-slate-800/85'
+                }`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    mp.status === 'connected' ? 'bg-emerald-400' : 'bg-sky-400'
+                  }`}
+                />
+                {mp.status === 'connected'
+                  ? `Room ${mp.roomId} · ${mp.peerCount + 1}`
+                  : 'Play with Friends [P]'}
+              </button>
+              <button
+                type="button"
+                onClick={handleMicClick}
+                className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold shadow-lg backdrop-blur-md transition ${
+                  voiceEnabled
+                    ? 'border-emerald-400/50 bg-emerald-950/75 text-emerald-200'
+                    : 'border-white/15 bg-slate-950/70 text-slate-300 hover:bg-slate-800/85'
+                }`}
+                title="Toggle proximity voice chat [N]"
+              >
+                {voiceEnabled ? 'Mic Live [N]' : 'Mic Off [N]'}
+              </button>
+              <button
+                type="button"
+                onClick={toggleSoundMuted}
+                className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold shadow-lg backdrop-blur-md transition ${
+                  soundMuted
+                    ? 'border-rose-400/40 bg-rose-950/60 text-rose-200'
+                    : 'border-white/15 bg-slate-950/70 text-slate-200 hover:bg-slate-800/85'
+                }`}
+                title="Toggle sound effects"
+              >
+                {soundMuted ? 'SFX Off' : 'SFX On'}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Transient toast banner */}
       {toast && (
-        <div className="pointer-events-none fixed left-1/2 top-16 z-40 -translate-x-1/2">
+        <div className="pointer-events-none fixed left-1/2 top-20 z-50 -translate-x-1/2">
           <div
             className={`rounded-full border px-4 py-1.5 text-xs font-semibold shadow-xl backdrop-blur-md ${TOAST_STYLES[toast.tone]}`}
           >
@@ -186,7 +260,7 @@ export function HUD() {
       )}
 
       {/* Center crosshair / click-to-explore prompt */}
-      {!mapOpen && (
+      {!overlayOpen && (
         <div className="pointer-events-none fixed inset-0 flex items-center justify-center">
           {isPointerLocked ? (
             <div className="h-1.5 w-1.5 rounded-full bg-white/85 shadow-[0_0_6px_rgba(0,0,0,0.85)]" />
@@ -202,7 +276,7 @@ export function HUD() {
 
       {/* Bottom area: interaction prompt + bike speedometer + controls hint */}
       <div className="flex flex-col items-start gap-2">
-        {nearbyInteraction && !mapOpen && (
+        {nearbyInteraction && !overlayOpen && (
           <div className="self-center rounded-xl border border-sky-400/50 bg-slate-950/80 px-4 py-2.5 text-center text-white shadow-xl backdrop-blur-md">
             <div className="flex items-center justify-center gap-2 text-sm font-semibold">
               <kbd className="rounded border border-sky-300/60 bg-sky-500/25 px-2 py-0.5 font-mono text-xs text-sky-200">

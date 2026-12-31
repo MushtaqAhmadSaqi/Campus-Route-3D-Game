@@ -85,32 +85,46 @@ export function PlayerController({
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (isEditableTarget(e.target)) {
-        if (e.code === 'Escape' && useGameStore.getState().mapOpen) {
-          useGameStore.getState().setMapOpen(false);
+        if (e.code === 'Escape') {
+          const s = useGameStore.getState();
+          if (s.mapOpen) s.setMapOpen(false);
+          if (s.lobbyOpen) s.setLobbyOpen(false);
         }
         return;
       }
 
       const store = useGameStore.getState();
 
-      // Always allow toggling/closing map overlay
+      // Always allow toggling/closing map or multiplayer lobby overlays
       if (!e.repeat && e.code === 'KeyM') {
         store.toggleMap();
         keysRef.current = {};
         jumpQueuedRef.current = false;
         return;
       }
-      if (!e.repeat && e.code === 'Escape' && store.mapOpen) {
-        store.setMapOpen(false);
+      if (!e.repeat && e.code === 'KeyP') {
+        store.toggleLobby();
+        keysRef.current = {};
+        jumpQueuedRef.current = false;
         return;
       }
+      if (!e.repeat && e.code === 'Escape') {
+        if (store.mapOpen) {
+          store.setMapOpen(false);
+          return;
+        }
+        if (store.lobbyOpen) {
+          store.setLobbyOpen(false);
+          return;
+        }
+      }
 
-      // Pause gameplay shortcuts while full-screen map is open
-      if (store.mapOpen) return;
+      // Pause gameplay shortcuts while full-screen map or lobby is open
+      if (store.mapOpen || store.lobbyOpen) return;
 
       keysRef.current[e.code] = true;
 
-      if (e.code === 'Space' && !e.repeat && !playerRigState.bike.mounted) {
+      if (e.code === 'Space' && !e.repeat && !playerRigState.bike.mounted && !playerRigState.frozen) {
         jumpQueuedRef.current = true;
       }
       if (e.repeat) return;
@@ -120,6 +134,13 @@ export function PlayerController({
       else if (e.code === 'KeyL') store.toggleLabels();
       else if (e.code === 'KeyT') store.cycleTimeOfDay();
       else if (e.code === 'KeyR') playerRigState.bike.pendingAction = 'summon';
+      else if (e.code === 'KeyN') {
+        if (store.multiplayer.status !== 'connected') {
+          store.showToast('Join a multiplayer room [P] for voice chat', 'info');
+        } else {
+          store.setVoiceEnabled(!store.voiceEnabled);
+        }
+      }
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
@@ -150,12 +171,12 @@ export function PlayerController({
     const store = useGameStore.getState();
     let teleportedThisFrame = false;
 
-    if (store.mapOpen) {
+    if (store.mapOpen || store.lobbyOpen) {
       keysRef.current = {};
       jumpQueuedRef.current = false;
     }
 
-    // Handle pending teleports from portals or elevators
+    // Handle pending teleports from portals, elevators, or mini-games
     if (playerRigState.pendingTeleport) {
       const tp = playerRigState.pendingTeleport;
       playerRigState.pendingTeleport = null;
@@ -207,7 +228,20 @@ export function PlayerController({
     const ridingBike = playerRigState.bike.mounted;
     let nextAnim: PlayerAnimationState = 'idle';
 
-    if (ridingBike) {
+    if (playerRigState.frozen) {
+      // Hold player position cleanly during race countdown or Hide & Seek freeze
+      body.setLinvel({ x: 0, y: vel.y, z: 0 }, true);
+      playerRigState.horizontalSpeed = 0;
+      playerRigState.verticalVelocity = vel.y;
+      playerRigState.isMoving = false;
+      playerRigState.isSprinting = false;
+      nextAnim = ridingBike ? 'sit' : 'idle';
+      if (store.cameraMode === 'first') {
+        playerRigState.facingYaw = playerRigState.yaw + Math.PI;
+      } else if (ridingBike) {
+        playerRigState.facingYaw = playerRigState.bike.yaw;
+      }
+    } else if (ridingBike) {
       // BikeController drives horizontal linear velocity while mounted
       playerRigState.isMoving = Math.abs(playerRigState.bike.speed) > 0.2;
       playerRigState.isSprinting = Math.abs(playerRigState.bike.speed) > 10.5;

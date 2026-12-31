@@ -24,11 +24,13 @@ export function CameraRig() {
   const initializedRef = useRef(false);
   const lastModeRef = useRef<CameraMode>('third');
 
-  // Release pointer lock automatically when a modal overlay (e.g., map) opens
+  // Release pointer lock automatically when a modal overlay (map or multiplayer lobby) opens
   useEffect(() => {
     const dom = gl.domElement;
     return useGameStore.subscribe((state, prev) => {
-      if (state.mapOpen && !prev.mapOpen && document.pointerLockElement === dom) {
+      const openNow = state.mapOpen || state.lobbyOpen;
+      const openPrev = prev.mapOpen || prev.lobbyOpen;
+      if (openNow && !openPrev && document.pointerLockElement === dom) {
         document.exitPointerLock?.();
       }
     });
@@ -41,9 +43,14 @@ export function CameraRig() {
     let lastX = 0;
     let lastY = 0;
 
+    const isOverlayOpen = () => {
+      const s = useGameStore.getState();
+      return s.mapOpen || s.lobbyOpen;
+    };
+
     const onClick = (e: MouseEvent) => {
       if (e.target !== dom) return;
-      if (document.pointerLockElement !== dom && !useGameStore.getState().mapOpen) {
+      if (document.pointerLockElement !== dom && !isOverlayOpen()) {
         try {
           const res = dom.requestPointerLock?.() as unknown as Promise<void> | undefined;
           if (res && typeof res.catch === 'function') {
@@ -59,7 +66,7 @@ export function CameraRig() {
 
     const onPointerDown = (e: PointerEvent) => {
       if (e.target !== dom) return;
-      if (document.pointerLockElement === dom || useGameStore.getState().mapOpen) {
+      if (document.pointerLockElement === dom || isOverlayOpen()) {
         return;
       }
       isDragging = true;
@@ -101,7 +108,7 @@ export function CameraRig() {
 
     const onWheel = (e: WheelEvent) => {
       const store = useGameStore.getState();
-      if (store.cameraMode !== 'third' || store.mapOpen) return;
+      if (store.cameraMode !== 'third' || isOverlayOpen()) return;
       e.preventDefault();
       userZoomDistRef.current = THREE.MathUtils.clamp(
         userZoomDistRef.current + e.deltaY * 0.0045,

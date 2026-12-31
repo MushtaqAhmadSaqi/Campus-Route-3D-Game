@@ -41,6 +41,7 @@ export interface PlayerRigState {
   animationState: PlayerAnimationState;
   hasCustomAvatar: boolean;
   cameraSnapNeeded: boolean;
+  frozen: boolean;
   rigidBody: RapierRigidBody | null;
   pendingTeleport: { position: [number, number, number]; yaw?: number } | null;
   bike: BikeRigState;
@@ -60,6 +61,7 @@ export const playerRigState: PlayerRigState = {
   animationState: 'idle',
   hasCustomAvatar: false,
   cameraSnapNeeded: false,
+  frozen: false,
   rigidBody: null,
   pendingTeleport: null,
   bike: {

@@ -117,7 +117,7 @@ export function InteriorManager({ portals, elevators }: InteriorManagerProps) {
     const onKeyDown = async (e: KeyboardEvent) => {
       if (transitioningRef.current || e.repeat || isEditable(e.target)) return;
       const store = useGameStore.getState();
-      if (store.mapOpen) return;
+      if (store.mapOpen || store.lobbyOpen) return;
 
       const prompt = store.nearbyInteraction;
 

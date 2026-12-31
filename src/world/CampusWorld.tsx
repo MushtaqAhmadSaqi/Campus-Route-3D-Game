@@ -1,6 +1,9 @@
 import { useCallback, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { CampusOsmData } from '../data/osmTypes';
+import { BikeGrandPrix } from '../games/BikeGrandPrix';
+import { HideAndSeek } from '../games/HideAndSeek';
+import { MultiplayerManager } from '../multiplayer/MultiplayerManager';
 import { playerRigState } from '../player/playerRigState';
 import { useGameStore } from '../stores/useGameStore';
 import { BikeController } from './BikeController';
@@ -75,6 +78,9 @@ export function CampusWorld({ data }: CampusWorldProps) {
       <DuskAmbience data={data} />
       <BikeController />
       <NavRoute3D />
+      <BikeGrandPrix data={data} />
+      <HideAndSeek data={data} />
+      <MultiplayerManager />
       <LandmarkLabels data={data} />
       <InteriorManager portals={portals} elevators={elevators} />
     </group>

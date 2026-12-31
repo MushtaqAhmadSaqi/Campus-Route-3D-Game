@@ -10,7 +10,7 @@ A 3D interactive web game of **COMSATS University Islamabad** (Park Road, `33.65
 | **Phase 1** | Live Overpass OSM fetch (`src/data/comsats-osm.json`), 3D outdoor campus (buildings, roads, lawns, instanced trees/benches/water coolers, landmark labels), hybrid walkable interiors (interval-sweep OSM indoor buildings with doorways/stairs/elevators + `E` doorway portals for other buildings), spring-arm camera collision, indoor lighting adaptation | Complete |
 | **Phase 2** | Articulated low-poly humanoid fallback + zero-404 auto-loaded rigged `public/models/player.glb` (`THREE.AnimationMixer` via `useAnimations` with scored fuzzy matching and `0.2s` crossfades), refined 1st/3rd-person spring-arm camera (5-ray wall/doorway/roof collision, `2m–9m` zoom, teleport snapping), slope-aware stair feel, aligned Zustand store | Complete |
 | **Phase 3** | Bike riding mode (`R` summon, `E` mount/dismount, arcade physics, lean/wheel spin, optional `bike.glb`), smooth Time-of-Day lighting (`T`) with Dusk instanced windows & streetlamps, interactive 2D Canvas campus map with A* shortest-path routing (`M`) and 3D ground ribbon/chevron/beacon guide | Complete |
-| **Phase 4** | Mini-games (Checkpoint Bike Race, Indoor Hide & Seek, Scavenger Hunt) and $0 online multiplayer via Trystero WebRTC (behind `IMultiplayerAdapter` so Supabase Realtime can swap in) | Planned |
+| **Phase 4** | $0 serverless WebRTC multiplayer via Trystero (room codes, `?room=` invite links, synced players/bikes, earliest-peer host election + migration, opt-in `PositionalAudio` voice chat behind swappable `INetworkAdapter`), host-controlled Bike Grand Prix (10 OSM checkpoints) & Campus Hide & Seek (solo practice bots + MP auto-tag), procedural Web Audio SFX | Complete |
 
 ## World Coordinate System
 
@@ -65,15 +65,31 @@ Campus-Route-3D-Game/
     │   ├── NavRoute3D.tsx           # 3D ground ribbon, animated chevrons, destination beacon & arrival toast
     │   ├── InteriorManager.tsx      # Closest-interactable [E] prompts for bike, portals & elevators
     │   └── PortalInteriorScene.tsx  # Furnished pocket interiors (CS lab, lecture hall, library, cafe, mosque)
+    ├── audio/
+    │   └── SoundEngine.ts           # Procedural Web Audio API SFX (beeps, chimes, tag, fanfare)
     ├── player/
-    │   ├── playerRigState.ts        # Shared 60fps mutable rig state (player, bike, lighting)
-    │   ├── PlayerAvatar.tsx         # Articulated humanoid fallback + safe GLTF AnimationMixer loader
+    │   ├── playerRigState.ts        # Shared 60fps mutable rig state (player, bike, lighting, frozen)
+    │   ├── StylizedAvatarMesh.tsx   # Reusable articulated humanoid mesh with customizable accent color
+    │   ├── PlayerAvatar.tsx         # Local avatar (StylizedAvatarMesh fallback + safe GLTF AnimationMixer)
     │   ├── PlayerController.tsx     # Rapier capsule rigid body, slope-aware movement, teleports, shortcuts
     │   └── CameraRig.tsx            # Pointer Lock, 1st/3rd-person, 5-ray spring-arm wall/ceiling collision
+    ├── games/
+    │   ├── raceCourse.ts            # OSM road checkpoint generator & solo Hide & Seek bot spots
+    │   ├── gameActions.ts           # Host-synced mode switcher & mini-game start/skip actions
+    │   ├── BikeGrandPrix.tsx        # 3-2-1 countdown, glowing checkpoint gates, arrow, leaderboard
+    │   ├── HideAndSeek.tsx          # 30s hide countdown, 3m seek timer, 2.5m auto-tag & solo bots
+    │   └── MiniGameHUD.tsx          # Countdown, timers, blindfold screen, leaderboards & scoreboards
     ├── ui/
-    │   ├── HUD.tsx                  # Campus badge, indoor/cam/anim/ToD status, speedometer, route, toast
+    │   ├── HUD.tsx                  # Campus badge, status, speedometer, route, MP/Mic/SFX, toast
     │   ├── CampusMap.tsx            # Full-screen interactive 2D Canvas map + searchable A* route sidebar (M)
+    │   ├── MultiplayerLobby.tsx     # Room code create/join, invite links, avatar picker, game switcher (P)
     │   └── ControlsHint.tsx         # Compact keycap legend
     └── multiplayer/
-        └── MultiplayerAdapter.ts    # Phase 4 IMultiplayerAdapter interface & NoopMultiplayerAdapter stub
+        ├── NetworkAdapter.ts        # Swappable INetworkAdapter contract (Trystero / future Supabase)
+        ├── MultiplayerAdapter.ts    # Legacy type re-export wrapper
+        ├── TrysteroAdapter.ts       # $0 serverless WebRTC P2P adapter powered by Trystero
+        ├── multiplayerRig.ts        # Singleton peer state, earliest-peer host election & migration
+        ├── RemotePlayers.tsx        # Smoothly interpolated remote avatars/bikes + PositionalAudio
+        ├── VoiceChat.tsx            # Opt-in camera AudioListener + WebRTC mic stream manager (N)
+        └── MultiplayerManager.tsx   # URL ?room= auto-join & ~16.7 Hz local state broadcaster
 ```

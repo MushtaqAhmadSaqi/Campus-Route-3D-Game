@@ -53,8 +53,8 @@ export function BikeController() {
     const body = playerRigState.rigidBody;
     const excludeBody = body ?? undefined;
 
-    // Clear stale input while full-screen map overlay is open
-    if (store.mapOpen) {
+    // Clear stale input while full-screen map or lobby overlay is open
+    if (store.mapOpen || store.lobbyOpen || playerRigState.frozen) {
       keysRef.current = {};
     }
 
@@ -210,8 +210,8 @@ export function BikeController() {
       }
     }
 
-    // Active arcade bike physics while mounted
-    if (bike.mounted && body) {
+    // Active arcade bike physics while mounted (paused when frozen during race countdown)
+    if (bike.mounted && body && !playerRigState.frozen) {
       const keys = keysRef.current;
       const throttle =
         (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) -

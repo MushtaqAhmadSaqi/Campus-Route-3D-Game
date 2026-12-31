@@ -1,12 +1,13 @@
 /**
- * Phase 4 Multiplayer Adapter Contract
- *
- * Designed so Trystero (WebRTC, $0 serverless) can be implemented first
- * and swapped later for Supabase Realtime (or another transport) without
- * changing world, player, or mini-game code.
+ * Backwards-compatible re-export of the swappable multiplayer contract.
  */
-
 import type { PlayerAnimationState } from '../player/playerRigState';
+export type {
+  GameNetworkEvent,
+  INetworkAdapter,
+  PlayerSyncPacket,
+  RemotePeerSnapshot,
+} from './NetworkAdapter';
 
 export interface RemotePlayerState {
   id: string;
@@ -25,44 +26,4 @@ export interface MultiplayerEvent {
   senderId: string;
   payload: unknown;
   sentAt: number;
-}
-
-export interface IMultiplayerAdapter {
-  connect(roomId: string, displayName?: string): Promise<void>;
-  disconnect(): Promise<void>;
-  broadcastPlayerState(state: Omit<RemotePlayerState, 'id' | 'updatedAt'>): void;
-  onPeerState(cb: (peer: RemotePlayerState) => void): () => void;
-  onPeerLeave(cb: (peerId: string) => void): () => void;
-  sendEvent(type: string, payload: unknown): void;
-  onEvent(cb: (event: MultiplayerEvent) => void): () => void;
-}
-
-export class NoopMultiplayerAdapter implements IMultiplayerAdapter {
-  async connect(_roomId: string, _displayName?: string): Promise<void> {
-    // Phase 4 placeholder: no network connection performed.
-  }
-
-  async disconnect(): Promise<void> {
-    // Phase 4 placeholder.
-  }
-
-  broadcastPlayerState(_state: Omit<RemotePlayerState, 'id' | 'updatedAt'>): void {
-    // Phase 4 placeholder.
-  }
-
-  onPeerState(_cb: (peer: RemotePlayerState) => void): () => void {
-    return () => {};
-  }
-
-  onPeerLeave(_cb: (peerId: string) => void): () => void {
-    return () => {};
-  }
-
-  sendEvent(_type: string, _payload: unknown): void {
-    // Phase 4 placeholder.
-  }
-
-  onEvent(_cb: (event: MultiplayerEvent) => void): () => void {
-    return () => {};
-  }
 }
