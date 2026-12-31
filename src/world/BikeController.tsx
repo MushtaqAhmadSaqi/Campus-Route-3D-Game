@@ -210,15 +210,24 @@ export function BikeController() {
       }
     }
 
-    // Active arcade bike physics while mounted (paused when frozen during race countdown)
-    if (bike.mounted && body && !playerRigState.frozen) {
+    // Active arcade bike physics while mounted (paused when frozen during race countdown or overlays)
+    if (
+      bike.mounted &&
+      body &&
+      !playerRigState.frozen &&
+      !store.settingsOpen &&
+      store.activeNpcId === null
+    ) {
       const keys = keysRef.current;
-      const throttle =
+      const touch = playerRigState.touchInput;
+      const keyThrottle =
         (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) -
         (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0);
-      const steerInput =
+      const keySteer =
         (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) -
         (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
+      const throttle = THREE.MathUtils.clamp(keyThrottle + touch.moveY, -1, 1);
+      const steerInput = THREE.MathUtils.clamp(keySteer - touch.moveX, -1, 1);
 
       let speed = bike.speed;
       if (throttle > 0) {

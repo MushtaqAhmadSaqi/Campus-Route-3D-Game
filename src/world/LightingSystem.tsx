@@ -1,8 +1,12 @@
-import { useRef, type ComponentRef } from 'react';
+import { useEffect, useRef, type ComponentRef } from 'react';
 import { Sky } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { TIME_OF_DAY_PRESETS, type TimeOfDay } from '../data/campusConfig';
+import {
+  QUALITY_PRESETS,
+  TIME_OF_DAY_PRESETS,
+  type TimeOfDay,
+} from '../data/campusConfig';
 import { playerRigState } from '../player/playerRigState';
 import { useGameStore } from '../stores/useGameStore';
 
@@ -19,6 +23,8 @@ interface SkyLikeMesh {
 
 export function LightingSystem() {
   const initialPreset = TIME_OF_DAY_PRESETS.morning;
+  const graphicsQuality = useGameStore((s) => s.graphicsQuality);
+  const qualityPreset = QUALITY_PRESETS[graphicsQuality];
 
   const sunRef = useRef<THREE.DirectionalLight>(null);
   const ambRef = useRef<THREE.AmbientLight>(null);
@@ -43,15 +49,30 @@ export function LightingSystem() {
   const rayleighRef = useRef(initialPreset.skyRayleigh);
   const sunDirNormRef = useRef(new THREE.Vector3());
 
+  // Reconfigure shadow map resolution cleanly whenever graphics quality changes
+  useEffect(() => {
+    const sun = sunRef.current;
+    if (!sun) return;
+    sun.castShadow = qualityPreset.shadowsEnabled;
+    if (
+      sun.shadow.mapSize.x !== qualityPreset.shadowMapSize ||
+      sun.shadow.mapSize.y !== qualityPreset.shadowMapSize
+    ) {
+      sun.shadow.mapSize.set(qualityPreset.shadowMapSize, qualityPreset.shadowMapSize);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    }
+  }, [qualityPreset.shadowMapSize, qualityPreset.shadowsEnabled]);
+
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
-    const { isIndoors, timeOfDay } = useGameStore.getState();
+    const { isIndoors, timeOfDay, graphicsQuality: curQuality } = useGameStore.getState();
     const preset = TIME_OF_DAY_PRESETS[timeOfDay];
+    const qPreset = QUALITY_PRESETS[curQuality];
     const targetPos = playerRigState.position;
     const todBlend = 1 - Math.exp(-3.2 * dt);
     const indoorBlend = 1 - Math.exp(-4.5 * dt);
 
-    // Update target vectors/colors without allocating new objects
     targetSunOffsetRef.current.set(
       preset.sunPosition[0],
       preset.sunPosition[1],
@@ -82,7 +103,6 @@ export function LightingSystem() {
       todBlend
     );
 
-    // Drive dusk glow factor for building windows, streetlamps & bike lights
     playerRigState.lighting.duskFactor = THREE.MathUtils.lerp(
       playerRigState.lighting.duskFactor,
       DUSK_FACTOR_BY_TIME[timeOfDay],
@@ -94,9 +114,10 @@ export function LightingSystem() {
     }
     if (fogRef.current) {
       fogRef.current.color.copy(fogColorRef.current);
+      fogRef.current.near = THREE.MathUtils.lerp(fogRef.current.near, qPreset.fogNear, todBlend);
+      fogRef.current.far = THREE.MathUtils.lerp(fogRef.current.far, qPreset.fogFar, todBlend);
     }
 
-    // Smoothly update Sky shader uniforms
     const skyObj = skyRef.current as unknown as SkyLikeMesh | null;
     const uniforms = skyObj?.material?.uniforms;
     if (uniforms) {
@@ -108,7 +129,6 @@ export function LightingSystem() {
       if (uniforms.rayleigh) uniforms.rayleigh.value = rayleighRef.current;
     }
 
-    // Keep shadow frustum centered near the player across the 1.3km campus
     if (sunRef.current) {
       sunRef.current.position.set(
         targetPos.x + sunOffsetRef.current.x,
@@ -175,7 +195,11 @@ export function LightingSystem() {
   return (
     <>
       <color ref={bgColorRef} attach="background" args={[initialPreset.fogColor]} />
-      <fog ref={fogRef} attach="fog" args={[initialPreset.fogColor, 140, 620]} />
+      <fog
+        ref={fogRef}
+        attach="fog"
+        args={[initialPreset.fogColor, qualityPreset.fogNear, qualityPreset.fogFar]}
+      />
 
       <Sky
         ref={skyRef}

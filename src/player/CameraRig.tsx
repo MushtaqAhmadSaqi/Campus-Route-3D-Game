@@ -24,12 +24,14 @@ export function CameraRig() {
   const initializedRef = useRef(false);
   const lastModeRef = useRef<CameraMode>('third');
 
-  // Release pointer lock automatically when a modal overlay (map or multiplayer lobby) opens
+  // Release pointer lock automatically when any modal overlay opens
   useEffect(() => {
     const dom = gl.domElement;
     return useGameStore.subscribe((state, prev) => {
-      const openNow = state.mapOpen || state.lobbyOpen;
-      const openPrev = prev.mapOpen || prev.lobbyOpen;
+      const openNow =
+        state.mapOpen || state.lobbyOpen || state.settingsOpen || state.activeNpcId !== null;
+      const openPrev =
+        prev.mapOpen || prev.lobbyOpen || prev.settingsOpen || prev.activeNpcId !== null;
       if (openNow && !openPrev && document.pointerLockElement === dom) {
         document.exitPointerLock?.();
       }
@@ -45,7 +47,7 @@ export function CameraRig() {
 
     const isOverlayOpen = () => {
       const s = useGameStore.getState();
-      return s.mapOpen || s.lobbyOpen;
+      return s.mapOpen || s.lobbyOpen || s.settingsOpen || s.activeNpcId !== null;
     };
 
     const onClick = (e: MouseEvent) => {
@@ -85,10 +87,11 @@ export function CameraRig() {
     };
 
     const onMouseMove = (e: MouseEvent) => {
+      const sens = useGameStore.getState().mouseSensitivity;
       if (document.pointerLockElement === dom) {
-        playerRigState.yaw -= e.movementX * MOUSE_SENSITIVITY;
+        playerRigState.yaw -= e.movementX * MOUSE_SENSITIVITY * sens;
         playerRigState.pitch = THREE.MathUtils.clamp(
-          playerRigState.pitch - e.movementY * MOUSE_SENSITIVITY,
+          playerRigState.pitch - e.movementY * MOUSE_SENSITIVITY * sens,
           PITCH_MIN,
           PITCH_MAX
         );
@@ -97,9 +100,9 @@ export function CameraRig() {
         const dy = e.clientY - lastY;
         lastX = e.clientX;
         lastY = e.clientY;
-        playerRigState.yaw -= dx * MOUSE_SENSITIVITY * 1.4;
+        playerRigState.yaw -= dx * MOUSE_SENSITIVITY * 1.4 * sens;
         playerRigState.pitch = THREE.MathUtils.clamp(
-          playerRigState.pitch - dy * MOUSE_SENSITIVITY * 1.4,
+          playerRigState.pitch - dy * MOUSE_SENSITIVITY * 1.4 * sens,
           PITCH_MIN,
           PITCH_MAX
         );

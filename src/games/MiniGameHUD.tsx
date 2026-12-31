@@ -4,6 +4,7 @@ import {
   skipSoloHideCountdown,
   startBikeGrandPrix,
   startHideAndSeek,
+  startScavengerHunt,
   switchToFreeRoam,
 } from './gameActions';
 
@@ -28,9 +29,74 @@ export function MiniGameHUD({ data }: MiniGameHUDProps) {
   const activeMiniGame = useGameStore((s) => s.activeMiniGame);
   const bikeRace = useGameStore((s) => s.bikeRace);
   const hideAndSeek = useGameStore((s) => s.hideAndSeek);
+  const scavengerHunt = useGameStore((s) => s.scavengerHunt);
   const isHostOrSolo = useGameStore(
     (s) => s.multiplayer.status !== 'connected' || s.multiplayer.isHost
   );
+
+  if (activeMiniGame === 'scavenger-hunt') {
+    const collected = scavengerHunt.items.filter((i) => i.collected).length;
+    const total = scavengerHunt.items.length || 10;
+    return (
+      <>
+        <div className="pointer-events-auto fixed left-1/2 top-4 z-30 flex -translate-x-1/2 items-center gap-3 rounded-2xl border border-amber-400/50 bg-slate-950/85 px-4 py-2 text-white shadow-xl backdrop-blur-md">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+            Scavenger Hunt
+          </span>
+          <span className="font-mono text-sm font-bold text-white">
+            {formatTime(scavengerHunt.elapsedMs)}
+          </span>
+          <span className="rounded-md bg-amber-500/20 px-2 py-0.5 font-mono text-xs font-semibold text-amber-200">
+            {collected}/{total}
+          </span>
+          {isHostOrSolo && (
+            <button
+              type="button"
+              onClick={() => switchToFreeRoam(true)}
+              className="rounded-md border border-white/20 bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-slate-200 hover:bg-white/20"
+            >
+              Exit
+            </button>
+          )}
+        </div>
+
+        {scavengerHunt.phase === 'finished' && (
+          <div className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+            <div className="w-full max-w-md rounded-2xl border border-amber-400/40 bg-slate-900/95 p-6 text-center text-white shadow-2xl">
+              <div className="text-xs font-bold uppercase tracking-widest text-amber-300">
+                All Collectibles Found!
+              </div>
+              <h3 className="mt-1 text-2xl font-black">Campus Scavenger Master</h3>
+              <div className="mt-2 font-mono text-3xl font-black text-emerald-300">
+                {formatTime(scavengerHunt.elapsedMs)}
+              </div>
+              <p className="mt-2 text-xs text-slate-300">
+                Collected all {total}/{total} Golden COMSATS Badges & Coffee Cups!
+              </p>
+              <div className="mt-5 flex gap-2">
+                {isHostOrSolo && (
+                  <button
+                    type="button"
+                    onClick={() => startScavengerHunt(data)}
+                    className="flex-1 rounded-xl bg-amber-400 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-amber-300"
+                  >
+                    Play Again
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => switchToFreeRoam(true)}
+                  className="flex-1 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/20"
+                >
+                  Free Roam
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </>
+    );
+  }
 
   if (activeMiniGame === 'bike-race') {
     const total = bikeRace.checkpoints.length || 10;

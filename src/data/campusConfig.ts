@@ -48,6 +48,48 @@ export const BIKE_CONFIG = {
   dismountSideOffset: 1.2,
 } as const;
 
+export type GraphicsQuality = 'low' | 'medium' | 'high';
+
+export interface GraphicsQualityPreset {
+  label: string;
+  dpr: [number, number];
+  shadowMapSize: number;
+  shadowsEnabled: boolean;
+  fogNear: number;
+  fogFar: number;
+  propDensity: number;
+}
+
+export const QUALITY_PRESETS: Record<GraphicsQuality, GraphicsQualityPreset> = {
+  low: {
+    label: 'Low',
+    dpr: [0.75, 1],
+    shadowMapSize: 512,
+    shadowsEnabled: false,
+    fogNear: 75,
+    fogFar: 280,
+    propDensity: 0.35,
+  },
+  medium: {
+    label: 'Medium',
+    dpr: [1, 1.5],
+    shadowMapSize: 1024,
+    shadowsEnabled: true,
+    fogNear: 115,
+    fogFar: 460,
+    propDensity: 0.7,
+  },
+  high: {
+    label: 'High',
+    dpr: [1, 2],
+    shadowMapSize: 2048,
+    shadowsEnabled: true,
+    fogNear: 140,
+    fogFar: 620,
+    propDensity: 1.0,
+  },
+};
+
 export const PORTAL_POCKET_Y = -80;
 
 export interface TimeOfDayPreset {

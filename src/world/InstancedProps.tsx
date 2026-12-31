@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { PLAYER_CONFIG } from '../data/campusConfig';
+import { PLAYER_CONFIG, QUALITY_PRESETS } from '../data/campusConfig';
 import type { CampusOsmData } from '../data/osmTypes';
+import { useGameStore } from '../stores/useGameStore';
 import { hash01, latLonToWorldMeters } from './osmProjection';
 
 interface InstancedPropsProps {
@@ -9,6 +10,9 @@ interface InstancedPropsProps {
 }
 
 export function InstancedProps({ data }: InstancedPropsProps) {
+  const graphicsQuality = useGameStore((s) => s.graphicsQuality);
+  const propDensity = QUALITY_PRESETS[graphicsQuality].propDensity;
+
   const { trees, benches, coolers } = useMemo(() => {
     const t: { x: number; z: number; scale: number; rot: number; tint: number }[] = [];
     const b: { x: number; z: number; rot: number }[] = [];
@@ -102,6 +106,15 @@ export function InstancedProps({ data }: InstancedPropsProps) {
       coolerTopRef.current.instanceMatrix.needsUpdate = true;
     }
   }, [trees, benches, coolers]);
+
+  useEffect(() => {
+    const treeCount = Math.max(1, Math.floor(trees.length * propDensity));
+    const benchCount = Math.max(1, Math.floor(benches.length * propDensity));
+    if (trunkRef.current) trunkRef.current.count = trees.length > 0 ? treeCount : 0;
+    if (canopyRef.current) canopyRef.current.count = trees.length > 0 ? treeCount : 0;
+    if (benchSeatRef.current) benchSeatRef.current.count = benches.length > 0 ? benchCount : 0;
+    if (benchLegRef.current) benchLegRef.current.count = benches.length > 0 ? benchCount : 0;
+  }, [propDensity, trees.length, benches.length]);
 
   return (
     <group name="instanced-campus-props">

@@ -108,3 +108,23 @@ export function playJoinChime() {
   playTone(ctx, 440, 0.14, { type: 'sine', gain: 0.05 });
   playTone(ctx, 660, 0.2, { type: 'sine', gain: 0.05, delaySec: 0.07 });
 }
+
+export function playProximityPing(closeness01: number) {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const clamped = Math.max(0, Math.min(1, closeness01));
+  const freq = 560 + clamped * 440;
+  playTone(ctx, freq, 0.1, {
+    type: 'sine',
+    gain: 0.025 + clamped * 0.035,
+  });
+}
+
+export function playCollectChime(count: number) {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const base = PENTATONIC[Math.abs(count) % PENTATONIC.length];
+  playTone(ctx, base, 0.14, { type: 'triangle', gain: 0.09 });
+  playTone(ctx, base * 1.5, 0.22, { type: 'sine', gain: 0.07, delaySec: 0.06 });
+  playTone(ctx, base * 2, 0.28, { type: 'sine', gain: 0.05, delaySec: 0.12 });
+}

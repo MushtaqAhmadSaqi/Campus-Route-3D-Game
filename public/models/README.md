@@ -49,3 +49,11 @@ Place runtime `.glb` assets in this directory so Vite serves them statically und
 - **When present**: Validated via GLB magic header inside `BikeErrorBoundary` + `Suspense`, auto-scaled to **`1.05m`** height, bottom wheels aligned to `y = 0`, and shadows enabled on all meshes.
 - **Orientation**: Right-handed **Y-up**, facing **`+Z`** forward, centered on `X = 0, Z = 0`.
 - **File Size Limit**: Recommended **`< 3 MB`** (`< 15,000` triangles).
+
+## Custom Campus Landmarks (Optional `.glb` — Phase 5)
+
+Drop any `.glb` registered in `src/data/customLandmarks.ts` into `public/models/` to automatically mount and ground it in the campus (zero `404` requests when absent):
+
+- `main_gate.glb` — COMSATS Main Gate
+- `library.glb` — Junaid Zaidi Library
+- `mosque_dome.glb` — COMSATS Mosque Dome

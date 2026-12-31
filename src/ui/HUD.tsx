@@ -89,6 +89,9 @@ export function HUD({ data }: HUDProps) {
   const mapOpen = useGameStore((s) => s.mapOpen);
   const lobbyOpen = useGameStore((s) => s.lobbyOpen);
   const toggleLobby = useGameStore((s) => s.toggleLobby);
+  const settingsOpen = useGameStore((s) => s.settingsOpen);
+  const toggleSettings = useGameStore((s) => s.toggleSettings);
+  const activeNpcId = useGameStore((s) => s.activeNpcId);
   const mp = useGameStore((s) => s.multiplayer);
   const voiceEnabled = useGameStore((s) => s.voiceEnabled);
   const setVoiceEnabled = useGameStore((s) => s.setVoiceEnabled);
@@ -110,7 +113,7 @@ export function HUD({ data }: HUDProps) {
   const animLabel =
     playerAnimState.charAt(0).toUpperCase() + playerAnimState.slice(1);
   const speedPct = Math.min(100, Math.round((bikeState.speedKmh / MAX_BIKE_KMH) * 100));
-  const overlayOpen = mapOpen || lobbyOpen;
+  const overlayOpen = mapOpen || lobbyOpen || settingsOpen || activeNpcId !== null;
 
   const handleMicClick = () => {
     if (mp.status !== 'connected') {
@@ -242,6 +245,15 @@ export function HUD({ data }: HUDProps) {
                 title="Toggle sound effects"
               >
                 {soundMuted ? 'SFX Off' : 'SFX On'}
+              </button>
+              <button
+                type="button"
+                onClick={toggleSettings}
+                aria-label="Open settings"
+                className="flex items-center justify-center rounded-xl border border-white/15 bg-slate-950/70 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 shadow-lg backdrop-blur-md transition hover:bg-slate-800/85"
+                title="Settings (Graphics, Audio, Sensitivity, Respawn)"
+              >
+                Settings
               </button>
             </div>
           </div>

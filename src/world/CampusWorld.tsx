@@ -3,11 +3,14 @@ import { useFrame } from '@react-three/fiber';
 import type { CampusOsmData } from '../data/osmTypes';
 import { BikeGrandPrix } from '../games/BikeGrandPrix';
 import { HideAndSeek } from '../games/HideAndSeek';
+import { ScavengerHunt } from '../games/ScavengerHunt';
 import { MultiplayerManager } from '../multiplayer/MultiplayerManager';
 import { playerRigState } from '../player/playerRigState';
 import { useGameStore } from '../stores/useGameStore';
 import { BikeController } from './BikeController';
 import { CampusGround } from './CampusGround';
+import { CampusNPCs } from './CampusNPCs';
+import { CustomLandmarks } from './CustomLandmarks';
 import { DuskAmbience } from './DuskAmbience';
 import type { ElevatorMarker, IndoorVolume } from './indoorGeometry';
 import { InstancedProps } from './InstancedProps';
@@ -74,12 +77,15 @@ export function CampusWorld({ data }: CampusWorldProps) {
         onVolumesReady={handleVolumesReady}
         onElevatorsReady={handleElevatorsReady}
       />
+      <CustomLandmarks />
       <InstancedProps data={data} />
       <DuskAmbience data={data} />
       <BikeController />
+      <CampusNPCs />
       <NavRoute3D />
       <BikeGrandPrix data={data} />
       <HideAndSeek data={data} />
+      <ScavengerHunt data={data} />
       <MultiplayerManager />
       <LandmarkLabels data={data} />
       <InteriorManager portals={portals} elevators={elevators} />

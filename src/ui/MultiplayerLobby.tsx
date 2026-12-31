@@ -3,6 +3,7 @@ import type { CampusOsmData } from '../data/osmTypes';
 import {
   startBikeGrandPrix,
   startHideAndSeek,
+  startScavengerHunt,
   switchToFreeRoam,
 } from '../games/gameActions';
 import {
@@ -341,6 +342,27 @@ export function MultiplayerLobby({ data }: MultiplayerLobbyProps) {
               </div>
               <p className="mt-1 text-[11px] text-slate-300">
                 30s hide phase, hidden name tags, indoor hiding & 2.5m auto-tagging (practice bots solo).
+              </p>
+            </button>
+
+            <button
+              type="button"
+              disabled={!isHostOrSolo}
+              onClick={() => startScavengerHunt(data)}
+              className={`w-full rounded-xl border p-3 text-left transition disabled:opacity-50 ${
+                activeMiniGame === 'scavenger-hunt'
+                  ? 'border-amber-400/60 bg-amber-500/15'
+                  : 'border-white/10 bg-white/5 hover:bg-white/10'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold">Campus Scavenger Hunt</span>
+                <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-200">
+                  Solo & MP
+                </span>
+              </div>
+              <p className="mt-1 text-[11px] text-slate-300">
+                Find 10 glowing golden badges & coffee cups outdoors and inside Academic Block 1.
               </p>
             </button>
 

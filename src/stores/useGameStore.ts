@@ -1,8 +1,13 @@
 import { create } from 'zustand';
-import { TIME_OF_DAY_ORDER, type TimeOfDay } from '../data/campusConfig';
+import {
+  TIME_OF_DAY_ORDER,
+  type GraphicsQuality,
+  type TimeOfDay,
+} from '../data/campusConfig';
 import type { PlayerAnimationState } from '../player/playerRigState';
 
 export type CameraMode = 'third' | 'first';
+export type TouchControlsMode = 'auto' | 'on' | 'off';
 export type PortalTemplate =
   | 'cs-lab'
   | 'lecture-hall'
@@ -24,7 +29,7 @@ export interface ActivePortalInterior {
 }
 
 export interface InteractionPrompt {
-  kind: 'portal-enter' | 'portal-exit' | 'elevator' | 'bike-mount';
+  kind: 'portal-enter' | 'portal-exit' | 'elevator' | 'bike-mount' | 'npc-talk';
   label: string;
   detail?: string;
   payload?: unknown;
@@ -125,24 +130,70 @@ export interface HideAndSeekState {
   soloMode: boolean;
 }
 
-const DEFAULT_DISPLAY_NAME = (() => {
+export interface ScavengerItem {
+  id: string;
+  label: string;
+  kind: 'badge' | 'coffee';
+  position: [number, number, number];
+  collected: boolean;
+  isIndoor?: boolean;
+}
+
+export interface ScavengerHuntState {
+  phase: 'idle' | 'active' | 'finished';
+  items: ScavengerItem[];
+  startTimeMs: number;
+  elapsedMs: number;
+}
+
+function readStorage(key: string): string | null {
   try {
-    const saved = localStorage.getItem('campus3d_displayName');
-    if (saved && saved.trim().length > 0) return saved.trim().slice(0, 20);
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
   } catch {
     // ignore storage errors
   }
+}
+
+const DEFAULT_DISPLAY_NAME = (() => {
+  const saved = readStorage('campus3d_displayName');
+  if (saved && saved.trim().length > 0) return saved.trim().slice(0, 20);
   return `Student-${Math.floor(100 + Math.random() * 900)}`;
 })();
 
 const DEFAULT_AVATAR_COLOR = (() => {
-  try {
-    const saved = localStorage.getItem('campus3d_avatarColor');
-    if (saved && /^#[0-9a-fA-F]{6}$/.test(saved)) return saved;
-  } catch {
-    // ignore storage errors
-  }
+  const saved = readStorage('campus3d_avatarColor');
+  if (saved && /^#[0-9a-fA-F]{6}$/.test(saved)) return saved;
   return '#38bdf8';
+})();
+
+const DEFAULT_GRAPHICS_QUALITY: GraphicsQuality = (() => {
+  const saved = readStorage('campus3d_graphicsQuality');
+  if (saved === 'low' || saved === 'medium' || saved === 'high') return saved;
+  if (typeof window !== 'undefined') {
+    const isCoarse = window.matchMedia?.('(pointer: coarse)').matches;
+    if (isCoarse) return 'low';
+  }
+  return 'medium';
+})();
+
+const DEFAULT_MOUSE_SENSITIVITY = (() => {
+  const saved = Number(readStorage('campus3d_mouseSensitivity'));
+  if (Number.isFinite(saved) && saved >= 0.4 && saved <= 2.5) return saved;
+  return 1.0;
+})();
+
+const DEFAULT_TOUCH_MODE: TouchControlsMode = (() => {
+  const saved = readStorage('campus3d_touchControlsMode');
+  if (saved === 'auto' || saved === 'on' || saved === 'off') return saved;
+  return 'auto';
 })();
 
 const INITIAL_BIKE_RACE: BikeRaceState = {
@@ -166,6 +217,13 @@ const INITIAL_HIDE_AND_SEEK: HideAndSeekState = {
   endReason: null,
   botHiders: [],
   soloMode: true,
+};
+
+const INITIAL_SCAVENGER_HUNT: ScavengerHuntState = {
+  phase: 'idle',
+  items: [],
+  startTimeMs: 0,
+  elapsedMs: 0,
 };
 
 interface GameStore {
@@ -200,6 +258,19 @@ interface GameStore {
   lobbyOpen: boolean;
   setLobbyOpen: (open: boolean) => void;
   toggleLobby: () => void;
+  settingsOpen: boolean;
+  setSettingsOpen: (open: boolean) => void;
+  toggleSettings: () => void;
+
+  activeNpcId: string | null;
+  setActiveNpcId: (id: string | null) => void;
+
+  graphicsQuality: GraphicsQuality;
+  setGraphicsQuality: (q: GraphicsQuality) => void;
+  mouseSensitivity: number;
+  setMouseSensitivity: (val: number) => void;
+  touchControlsMode: TouchControlsMode;
+  setTouchControlsMode: (mode: TouchControlsMode) => void;
 
   displayName: string;
   setDisplayName: (name: string) => void;
@@ -241,6 +312,10 @@ interface GameStore {
   hideAndSeek: HideAndSeekState;
   setHideAndSeekState: (partial: Partial<HideAndSeekState>) => void;
   resetHideAndSeek: () => void;
+
+  scavengerHunt: ScavengerHuntState;
+  setScavengerHuntState: (partial: Partial<ScavengerHuntState>) => void;
+  resetScavengerHunt: () => void;
 
   playerAnimState: PlayerAnimationState;
   setPlayerAnimState: (state: PlayerAnimationState) => void;
@@ -306,28 +381,46 @@ export const useGameStore = create<GameStore>((set) => ({
   toggleLabels: () => set((s) => ({ labelsVisible: !s.labelsVisible })),
   mapOpen: false,
   setMapOpen: (mapOpen) => set({ mapOpen }),
-  toggleMap: () => set((s) => ({ mapOpen: !s.mapOpen, lobbyOpen: false })),
+  toggleMap: () =>
+    set((s) => ({ mapOpen: !s.mapOpen, lobbyOpen: false, settingsOpen: false })),
   lobbyOpen: false,
   setLobbyOpen: (lobbyOpen) => set({ lobbyOpen }),
-  toggleLobby: () => set((s) => ({ lobbyOpen: !s.lobbyOpen, mapOpen: false })),
+  toggleLobby: () =>
+    set((s) => ({ lobbyOpen: !s.lobbyOpen, mapOpen: false, settingsOpen: false })),
+  settingsOpen: false,
+  setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
+  toggleSettings: () =>
+    set((s) => ({ settingsOpen: !s.settingsOpen, mapOpen: false, lobbyOpen: false })),
+
+  activeNpcId: null,
+  setActiveNpcId: (activeNpcId) => set({ activeNpcId }),
+
+  graphicsQuality: DEFAULT_GRAPHICS_QUALITY,
+  setGraphicsQuality: (graphicsQuality) => {
+    writeStorage('campus3d_graphicsQuality', graphicsQuality);
+    set({ graphicsQuality });
+  },
+  mouseSensitivity: DEFAULT_MOUSE_SENSITIVITY,
+  setMouseSensitivity: (raw) => {
+    const mouseSensitivity = Math.max(0.4, Math.min(2.5, raw));
+    writeStorage('campus3d_mouseSensitivity', String(mouseSensitivity));
+    set({ mouseSensitivity });
+  },
+  touchControlsMode: DEFAULT_TOUCH_MODE,
+  setTouchControlsMode: (touchControlsMode) => {
+    writeStorage('campus3d_touchControlsMode', touchControlsMode);
+    set({ touchControlsMode });
+  },
 
   displayName: DEFAULT_DISPLAY_NAME,
   setDisplayName: (raw) => {
     const displayName = raw.slice(0, 20);
-    try {
-      localStorage.setItem('campus3d_displayName', displayName);
-    } catch {
-      // ignore storage errors
-    }
+    writeStorage('campus3d_displayName', displayName);
     set({ displayName });
   },
   avatarColor: DEFAULT_AVATAR_COLOR,
   setAvatarColor: (avatarColor) => {
-    try {
-      localStorage.setItem('campus3d_avatarColor', avatarColor);
-    } catch {
-      // ignore storage errors
-    }
+    writeStorage('campus3d_avatarColor', avatarColor);
     set({ avatarColor });
   },
   voiceEnabled: false,
@@ -386,6 +479,11 @@ export const useGameStore = create<GameStore>((set) => ({
   setHideAndSeekState: (partial) =>
     set((s) => ({ hideAndSeek: { ...s.hideAndSeek, ...partial } })),
   resetHideAndSeek: () => set({ hideAndSeek: { ...INITIAL_HIDE_AND_SEEK } }),
+
+  scavengerHunt: { ...INITIAL_SCAVENGER_HUNT },
+  setScavengerHuntState: (partial) =>
+    set((s) => ({ scavengerHunt: { ...s.scavengerHunt, ...partial } })),
+  resetScavengerHunt: () => set({ scavengerHunt: { ...INITIAL_SCAVENGER_HUNT } }),
 
   playerAnimState: 'idle',
   setPlayerAnimState: (playerAnimState) =>

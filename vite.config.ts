@@ -8,21 +8,27 @@ import { defineConfig, type Plugin } from 'vite'
 const VIRTUAL_MODELS_ID = 'virtual:campus-models'
 const RESOLVED_VIRTUAL_MODELS_ID = `\0${VIRTUAL_MODELS_ID}`
 const MODELS_DIR = fileURLToPath(new URL('./public/models', import.meta.url))
-const PLAYER_GLB_PATH = path.join(MODELS_DIR, 'player.glb')
-const BIKE_GLB_PATH = path.join(MODELS_DIR, 'bike.glb')
 
-function hasGlbFile(filePath: string): boolean {
+function listAvailableGlbFiles(): string[] {
   try {
-    const stat = fs.statSync(filePath)
-    return stat.isFile() && stat.size > 12
+    return fs
+      .readdirSync(MODELS_DIR)
+      .filter((name) => name.toLowerCase().endsWith('.glb'))
+      .filter((name) => {
+        try {
+          const stat = fs.statSync(path.join(MODELS_DIR, name))
+          return stat.isFile() && stat.size > 12
+        } catch {
+          return false
+        }
+      })
+      .sort()
   } catch {
-    return false
+    return []
   }
 }
 
 function campusModelsPlugin(): Plugin {
-  const watched = new Set([path.resolve(PLAYER_GLB_PATH), path.resolve(BIKE_GLB_PATH)])
-
   return {
     name: 'campus-models-manifest',
     resolveId(id) {
@@ -33,9 +39,13 @@ function campusModelsPlugin(): Plugin {
     },
     load(id) {
       if (id === RESOLVED_VIRTUAL_MODELS_ID) {
+        const files = listAvailableGlbFiles()
+        const hasPlayer = files.includes('player.glb')
+        const hasBike = files.includes('bike.glb')
         return [
-          `export const HAS_PLAYER_GLB = ${JSON.stringify(hasGlbFile(PLAYER_GLB_PATH))};`,
-          `export const HAS_BIKE_GLB = ${JSON.stringify(hasGlbFile(BIKE_GLB_PATH))};`,
+          `export const AVAILABLE_MODEL_FILES = ${JSON.stringify(files)};`,
+          `export const HAS_PLAYER_GLB = ${JSON.stringify(hasPlayer)};`,
+          `export const HAS_BIKE_GLB = ${JSON.stringify(hasBike)};`,
           '',
         ].join('\n')
       }
@@ -45,7 +55,8 @@ function campusModelsPlugin(): Plugin {
       server.watcher.add(MODELS_DIR)
       const onModelChange = (eventName: string, filePath: string) => {
         if (eventName !== 'add' && eventName !== 'unlink') return
-        if (!watched.has(path.resolve(filePath))) return
+        if (!filePath.toLowerCase().endsWith('.glb')) return
+        if (path.resolve(path.dirname(filePath)) !== path.resolve(MODELS_DIR)) return
         const mod = server.moduleGraph.getModuleById(RESOLVED_VIRTUAL_MODELS_ID)
         if (mod) {
           server.moduleGraph.invalidateModule(mod)

@@ -23,6 +23,12 @@ export interface LightingRigState {
   duskFactor: number;
 }
 
+export interface TouchInputState {
+  moveX: number; // -1 left .. +1 right
+  moveY: number; // -1 back .. +1 forward
+  jumpQueued: boolean;
+}
+
 /**
  * Shared 60fps mutable state read/written inside `useFrame`.
  * Intentionally lives outside Zustand so movement, biking, lighting & mouse look
@@ -42,10 +48,12 @@ export interface PlayerRigState {
   hasCustomAvatar: boolean;
   cameraSnapNeeded: boolean;
   frozen: boolean;
+  pendingInteract: boolean;
   rigidBody: RapierRigidBody | null;
   pendingTeleport: { position: [number, number, number]; yaw?: number } | null;
   bike: BikeRigState;
   lighting: LightingRigState;
+  touchInput: TouchInputState;
 }
 
 export const playerRigState: PlayerRigState = {
@@ -62,6 +70,7 @@ export const playerRigState: PlayerRigState = {
   hasCustomAvatar: false,
   cameraSnapNeeded: false,
   frozen: false,
+  pendingInteract: false,
   rigidBody: null,
   pendingTeleport: null,
   bike: {
@@ -78,5 +87,10 @@ export const playerRigState: PlayerRigState = {
   },
   lighting: {
     duskFactor: 0,
+  },
+  touchInput: {
+    moveX: 0,
+    moveY: 0,
+    jumpQueued: false,
   },
 };

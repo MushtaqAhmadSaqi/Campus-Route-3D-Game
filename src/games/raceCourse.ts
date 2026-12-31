@@ -191,3 +191,90 @@ export function buildSoloHideBots(data: CampusOsmData): BotHider[] {
     },
   ];
 }
+
+export function buildScavengerItems(data: CampusOsmData) {
+  const spawn = latLonToWorldMeters(data.spawnPoint.lat, data.spawnPoint.lon);
+
+  return [
+    {
+      id: 'scav-1',
+      label: 'Spawn Courtyard Badge',
+      kind: 'badge' as const,
+      position: [spawn[0] + 2.2, 1.0, spawn[1] - 3.5] as [number, number, number],
+      collected: false,
+      isIndoor: false,
+    },
+    {
+      id: 'scav-2',
+      label: 'AB-1 Corridor Coffee',
+      kind: 'coffee' as const,
+      position: [-25, 1.0, 96] as [number, number, number],
+      collected: false,
+      isIndoor: true,
+    },
+    {
+      id: 'scav-3',
+      label: 'Classroom G06 Badge',
+      kind: 'badge' as const,
+      position: [-9.2, 1.0, 45.7] as [number, number, number],
+      collected: false,
+      isIndoor: true,
+    },
+    {
+      id: 'scav-4',
+      label: 'Physics Courtyard Cup',
+      kind: 'coffee' as const,
+      position: [-68.0, 1.0, 123.5] as [number, number, number],
+      collected: false,
+      isIndoor: false,
+    },
+    {
+      id: 'scav-5',
+      label: 'Sculpture Plaza Badge',
+      kind: 'badge' as const,
+      position: [4.5, 1.0, 178.0] as [number, number, number],
+      collected: false,
+      isIndoor: false,
+    },
+    {
+      id: 'scav-6',
+      label: 'AB-2 Entrance Cup',
+      kind: 'coffee' as const,
+      position: [-65.0, 1.0, 191.0] as [number, number, number],
+      collected: false,
+      isIndoor: false,
+    },
+    {
+      id: 'scav-7',
+      label: 'Library Steps Badge',
+      kind: 'badge' as const,
+      position: [-180.0, 1.0, 255.0] as [number, number, number],
+      collected: false,
+      isIndoor: false,
+    },
+    {
+      id: 'scav-8',
+      label: 'Cafe Mocha Cup',
+      kind: 'coffee' as const,
+      position: [-137.0, 1.0, 342.0] as [number, number, number],
+      collected: false,
+      isIndoor: false,
+    },
+    {
+      id: 'scav-9',
+      label: 'Faculty Walkway Badge',
+      kind: 'badge' as const,
+      position: [-112.0, 1.0, 240.0] as [number, number, number],
+      collected: false,
+      isIndoor: false,
+    },
+    {
+      id: 'scav-10',
+      label: 'Mosque Courtyard Badge',
+      kind: 'badge' as const,
+      position: [-50.0, 1.0, -49.0] as [number, number, number],
+      collected: false,
+      isIndoor: false,
+    },
+  ];
+}

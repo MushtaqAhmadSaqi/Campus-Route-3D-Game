@@ -51,6 +51,7 @@ export function BikeGrandPrix(_props: BikeGrandPrixProps) {
         playerRigState.frozen = false;
         useGameStore.getState().resetBikeRace();
         useGameStore.getState().resetHideAndSeek();
+        useGameStore.getState().resetScavengerHunt();
         useGameStore.getState().setActiveMiniGame('none');
       } else if (event.type === 'race-start') {
         lastCountdownRef.current = 4;

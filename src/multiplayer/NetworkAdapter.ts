@@ -1,5 +1,5 @@
 import type { PlayerAnimationState } from '../player/playerRigState';
-import type { BotHider, MiniGameMode } from '../stores/useGameStore';
+import type { BotHider, MiniGameMode, ScavengerItem } from '../stores/useGameStore';
 
 /**
  * Swappable multiplayer transport contract (Phase 4).
@@ -57,6 +57,16 @@ export type GameNetworkEvent =
       type: 'hns-end';
       winner: 'seekers' | 'hiders';
       reason: string;
+    }
+  | {
+      type: 'scavenger-start';
+      items: ScavengerItem[];
+      startTimeMs: number;
+    }
+  | {
+      type: 'scavenger-collect';
+      itemId: string;
+      collectorName: string;
     };
 
 export interface INetworkAdapter {

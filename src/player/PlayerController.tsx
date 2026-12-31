@@ -89,13 +89,15 @@ export function PlayerController({
           const s = useGameStore.getState();
           if (s.mapOpen) s.setMapOpen(false);
           if (s.lobbyOpen) s.setLobbyOpen(false);
+          if (s.settingsOpen) s.setSettingsOpen(false);
+          if (s.activeNpcId !== null) s.setActiveNpcId(null);
         }
         return;
       }
 
       const store = useGameStore.getState();
 
-      // Always allow toggling/closing map or multiplayer lobby overlays
+      // Always allow toggling/closing overlays
       if (!e.repeat && e.code === 'KeyM') {
         store.toggleMap();
         keysRef.current = {};
@@ -109,6 +111,14 @@ export function PlayerController({
         return;
       }
       if (!e.repeat && e.code === 'Escape') {
+        if (store.activeNpcId !== null) {
+          store.setActiveNpcId(null);
+          return;
+        }
+        if (store.settingsOpen) {
+          store.setSettingsOpen(false);
+          return;
+        }
         if (store.mapOpen) {
           store.setMapOpen(false);
           return;
@@ -119,8 +129,10 @@ export function PlayerController({
         }
       }
 
-      // Pause gameplay shortcuts while full-screen map or lobby is open
-      if (store.mapOpen || store.lobbyOpen) return;
+      // Pause gameplay shortcuts while overlays are open
+      if (store.mapOpen || store.lobbyOpen || store.settingsOpen || store.activeNpcId !== null) {
+        return;
+      }
 
       keysRef.current[e.code] = true;
 
@@ -253,14 +265,19 @@ export function PlayerController({
       }
       nextAnim = 'sit';
     } else {
-      // Camera-relative horizontal movement
+      // Camera-relative horizontal movement (keyboard + mobile virtual thumbstick)
       const keys = keysRef.current;
-      const forwardInput =
+      const touch = playerRigState.touchInput;
+      const keyFwd =
         (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) -
         (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0);
-      const rightInput =
+      const keyRight =
         (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) -
         (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0);
+      const overlayBlocked =
+        store.settingsOpen || store.activeNpcId !== null || store.mapOpen || store.lobbyOpen;
+      const forwardInput = overlayBlocked ? 0 : THREE.MathUtils.clamp(keyFwd + touch.moveY, -1, 1);
+      const rightInput = overlayBlocked ? 0 : THREE.MathUtils.clamp(keyRight + touch.moveX, -1, 1);
 
       const yaw = playerRigState.yaw;
       const sinY = Math.sin(yaw);
@@ -271,8 +288,10 @@ export function PlayerController({
       let moveZ = -cosY * forwardInput - sinY * rightInput;
       const moveLen = Math.hypot(moveX, moveZ);
       const isMoving = moveLen > 0.01;
+      const touchMag = Math.hypot(touch.moveX, touch.moveY);
       const isSprinting =
-        isMoving && Boolean(keys['ShiftLeft'] || keys['ShiftRight']);
+        isMoving &&
+        (Boolean(keys['ShiftLeft'] || keys['ShiftRight']) || (!overlayBlocked && touchMag > 0.85));
 
       playerRigState.isMoving = isMoving;
       playerRigState.isSprinting = isSprinting;
@@ -305,6 +324,10 @@ export function PlayerController({
 
       let nextVy = vel.y;
       let justJumped = false;
+      if (touch.jumpQueued) {
+        touch.jumpQueued = false;
+        if (!overlayBlocked) jumpQueuedRef.current = true;
+      }
       if (jumpQueuedRef.current) {
         jumpQueuedRef.current = false;
         if (coyoteTimerRef.current > 0) {

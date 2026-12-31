@@ -1,7 +1,9 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
 import { RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
 import type { CampusOsmData, OsmBuilding } from '../data/osmTypes';
+import { playerRigState } from '../player/playerRigState';
 import type { PortalTemplate } from '../stores/useGameStore';
 import {
   latLonToWorldMeters,
@@ -9,7 +11,9 @@ import {
   pointToSegmentProjection,
   polygonCentroidXZ,
   polygonToXZ,
+  type XZ,
 } from './osmProjection';
+import { getBuildingFacadeTextures, getRoofTexture } from './ProceduralTextures';
 
 export interface PortalDoorSpec {
   buildingId: number;
@@ -30,11 +34,11 @@ interface OutdoorBuildingsProps {
 type PaletteBucket = 'university' | 'commercial' | 'mosque' | 'lab' | 'utility';
 
 const PALETTE_COLORS: Record<PaletteBucket, string> = {
-  university: '#dbd1c2',
-  commercial: '#d8b498',
-  mosque: '#ece9e1',
-  lab: '#c7d0d8',
-  utility: '#969ca4',
+  university: '#e6ded2',
+  commercial: '#e0bfa5',
+  mosque: '#f0ede6',
+  lab: '#d2dbe3',
+  utility: '#a4aab3',
 };
 
 function bucketForBuilding(b: OsmBuilding): PaletteBucket {
@@ -82,14 +86,20 @@ function mergeGeos(geos: THREE.BufferGeometry[]): THREE.BufferGeometry | null {
 
   const positions = new Float32Array(total * 3);
   const normals = new Float32Array(total * 3);
+  const uvs = new Float32Array(total * 2);
   let offset = 0;
+
   for (const g of list) {
     const pos = g.getAttribute('position');
     if (!pos) continue;
     if (!g.getAttribute('normal')) g.computeVertexNormals();
     const norm = g.getAttribute('normal');
+    const uv = g.getAttribute('uv');
     positions.set(pos.array as Float32Array, offset * 3);
     if (norm) normals.set(norm.array as Float32Array, offset * 3);
+    if (uv) {
+      uvs.set(uv.array as Float32Array, offset * 2);
+    }
     offset += pos.count;
     g.dispose();
   }
@@ -97,14 +107,20 @@ function mergeGeos(geos: THREE.BufferGeometry[]): THREE.BufferGeometry | null {
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   out.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  out.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   return out;
 }
 
-function extrudeBuildingGeometry(b: OsmBuilding): THREE.BufferGeometry | null {
-  const pts = polygonToXZ(b.polygon);
-  if (pts.length < 3) return null;
-  const height = parseBuildingHeight(b);
-
+function buildSplitBuildingGeos(
+  b: OsmBuilding,
+  pts: XZ[],
+  height: number
+): {
+  wallGeo: THREE.BufferGeometry;
+  roofGeo: THREE.BufferGeometry;
+  parapetGeo: THREE.BufferGeometry | null;
+  colliderGeo: THREE.BufferGeometry;
+} {
   const shape = new THREE.Shape();
   shape.moveTo(pts[0][0], -pts[0][1]);
   for (let i = 1; i < pts.length; i++) {
@@ -112,17 +128,99 @@ function extrudeBuildingGeometry(b: OsmBuilding): THREE.BufferGeometry | null {
   }
   shape.closePath();
 
-  const geo = new THREE.ExtrudeGeometry(shape, {
+  const rawExtrude = new THREE.ExtrudeGeometry(shape, {
     depth: height,
     bevelEnabled: false,
     curveSegments: 1,
   });
-  geo.rotateX(-Math.PI / 2);
-  return geo;
+  rawExtrude.rotateX(-Math.PI / 2);
+  const nonIdx = rawExtrude.index ? rawExtrude.toNonIndexed() : rawExtrude;
+  if (nonIdx !== rawExtrude) rawExtrude.dispose();
+  nonIdx.computeVertexNormals();
+
+  const pos = nonIdx.getAttribute('position');
+  const norm = nonIdx.getAttribute('normal');
+
+  const wallPos: number[] = [];
+  const wallNorm: number[] = [];
+  const wallUv: number[] = [];
+  const roofPos: number[] = [];
+  const roofNorm: number[] = [];
+  const roofUv: number[] = [];
+
+  for (let i = 0; i < pos.count; i += 3) {
+    const ny = (norm.getY(i) + norm.getY(i + 1) + norm.getY(i + 2)) / 3;
+    const isWall = Math.abs(ny) < 0.5;
+    const isRoof = ny >= 0.5;
+    if (!isWall && !isRoof) continue;
+
+    const nx = Math.abs((norm.getX(i) + norm.getX(i + 1) + norm.getX(i + 2)) / 3);
+    const nz = Math.abs((norm.getZ(i) + norm.getZ(i + 1) + norm.getZ(i + 2)) / 3);
+
+    for (let k = 0; k < 3; k++) {
+      const vx = pos.getX(i + k);
+      const vy = pos.getY(i + k);
+      const vz = pos.getZ(i + k);
+      const vnx = norm.getX(i + k);
+      const vny = norm.getY(i + k);
+      const vnz = norm.getZ(i + k);
+
+      if (isWall) {
+        wallPos.push(vx, vy, vz);
+        wallNorm.push(vnx, vny, vnz);
+        const horiz = nx > nz ? vz : vx;
+        wallUv.push(horiz / 4.2, vy / 3.2);
+      } else {
+        roofPos.push(vx, vy, vz);
+        roofNorm.push(vnx, vny, vnz);
+        roofUv.push(vx / 6.0, vz / 6.0);
+      }
+    }
+  }
+
+  const wallGeo = new THREE.BufferGeometry();
+  wallGeo.setAttribute('position', new THREE.Float32BufferAttribute(wallPos, 3));
+  wallGeo.setAttribute('normal', new THREE.Float32BufferAttribute(wallNorm, 3));
+  wallGeo.setAttribute('uv', new THREE.Float32BufferAttribute(wallUv, 2));
+
+  const roofGeo = new THREE.BufferGeometry();
+  roofGeo.setAttribute('position', new THREE.Float32BufferAttribute(roofPos, 3));
+  roofGeo.setAttribute('normal', new THREE.Float32BufferAttribute(roofNorm, 3));
+  roofGeo.setAttribute('uv', new THREE.Float32BufferAttribute(roofUv, 2));
+
+  // Crisp roof parapet trim border along perimeter edges (skip tiny sheds)
+  const parapetParts: THREE.BufferGeometry[] = [];
+  if (height >= 4.0 && !(b.buildingType === 'greenhouse')) {
+    const rimH = 0.36;
+    const rimThick = 0.32;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const c = pts[(i + 1) % pts.length];
+      const dx = c[0] - a[0];
+      const dz = c[1] - a[1];
+      const len = Math.hypot(dx, dz);
+      if (len < 0.8) continue;
+      const box = new THREE.BoxGeometry(len + rimThick * 0.5, rimH, rimThick);
+      box.rotateY(-Math.atan2(dz, dx));
+      box.translate((a[0] + c[0]) * 0.5, height + rimH * 0.5 - 0.04, (a[1] + c[1]) * 0.5);
+      parapetParts.push(box);
+    }
+  }
+
+  return {
+    wallGeo,
+    roofGeo,
+    parapetGeo: mergeGeos(parapetParts),
+    colliderGeo: nonIdx,
+  };
 }
 
 export function OutdoorBuildings({ data, onPortalsReady }: OutdoorBuildingsProps) {
-  const { bucketMeshes, colliderGeo, portals } = useMemo(() => {
+  const facadeTextures = useMemo(() => getBuildingFacadeTextures(), []);
+  const roofTexture = useMemo(() => getRoofTexture(), []);
+  const facadeMatRefs = useRef<Partial<Record<PaletteBucket, THREE.MeshStandardMaterial | null>>>({});
+
+  const { bucketMeshes, mergedRoofGeo, mergedParapetGeo, colliderGeo, portals } = useMemo(() => {
     const buckets: Record<PaletteBucket, THREE.BufferGeometry[]> = {
       university: [],
       commercial: [],
@@ -130,32 +228,35 @@ export function OutdoorBuildings({ data, onPortalsReady }: OutdoorBuildingsProps
       lab: [],
       utility: [],
     };
+    const roofs: THREE.BufferGeometry[] = [];
+    const parapets: THREE.BufferGeometry[] = [];
     const allForCollider: THREE.BufferGeometry[] = [];
     const portalList: PortalDoorSpec[] = [];
 
     for (const b of data.buildings) {
       if (b.hasOsmIndoor || b.selfIndoorRoom) continue;
+      const pts = polygonToXZ(b.polygon);
+      if (pts.length < 3) continue;
+      const height = parseBuildingHeight(b);
 
-      const geo = extrudeBuildingGeometry(b);
-      if (!geo) continue;
-
+      const built = buildSplitBuildingGeos(b, pts, height);
       const bucket = bucketForBuilding(b);
-      buckets[bucket].push(geo.clone());
-      allForCollider.push(geo);
+      buckets[bucket].push(built.wallGeo);
+      roofs.push(built.roofGeo);
+      if (built.parapetGeo) parapets.push(built.parapetGeo);
+      allForCollider.push(built.colliderGeo);
 
       if (isPortalCandidate(b)) {
-        const polyXZ = polygonToXZ(b.polygon);
-        const centroid = polygonCentroidXZ(polyXZ);
+        const centroid = polygonCentroidXZ(pts);
         const rawDoor = b.entrancePoint
           ? latLonToWorldMeters(b.entrancePoint[0], b.entrancePoint[1])
           : centroid;
 
-        // Snap door onto closest building edge and push slightly outward
         let bestX = rawDoor[0];
         let bestZ = rawDoor[1];
         let bestDist = Infinity;
-        for (let i = 0; i < polyXZ.length; i++) {
-          const proj = pointToSegmentProjection(rawDoor, polyXZ[i], polyXZ[(i + 1) % polyXZ.length]);
+        for (let i = 0; i < pts.length; i++) {
+          const proj = pointToSegmentProjection(rawDoor, pts[i], pts[(i + 1) % pts.length]);
           if (proj.dist < bestDist) {
             bestDist = proj.dist;
             bestX = proj.closest[0];
@@ -192,6 +293,8 @@ export function OutdoorBuildings({ data, onPortalsReady }: OutdoorBuildingsProps
 
     return {
       bucketMeshes: mergedBuckets,
+      mergedRoofGeo: mergeGeos(roofs),
+      mergedParapetGeo: mergeGeos(parapets),
       colliderGeo: mergeGeos(allForCollider),
       portals: portalList,
     };
@@ -204,26 +307,62 @@ export function OutdoorBuildings({ data, onPortalsReady }: OutdoorBuildingsProps
   useEffect(() => {
     return () => {
       Object.values(bucketMeshes).forEach((g) => g?.dispose());
+      mergedRoofGeo?.dispose();
+      mergedParapetGeo?.dispose();
       colliderGeo?.dispose();
     };
-  }, [bucketMeshes, colliderGeo]);
+  }, [bucketMeshes, mergedRoofGeo, mergedParapetGeo, colliderGeo]);
+
+  // Automatically illuminate building window grids at Dusk
+  useFrame(() => {
+    const dusk = playerRigState.lighting.duskFactor;
+    const glow = dusk * 1.4;
+    (['university', 'commercial', 'mosque', 'lab'] as PaletteBucket[]).forEach((bucket) => {
+      const mat = facadeMatRefs.current[bucket];
+      if (mat) {
+        mat.emissiveIntensity = glow;
+      }
+    });
+  });
 
   return (
     <group name="outdoor-buildings">
-      {/* Merged building meshes by architectural palette (5 draw calls total) */}
+      {/* Textured building facades with dusk glowing emissive window grids */}
       {(Object.keys(bucketMeshes) as PaletteBucket[]).map((bucket) => {
         const geo = bucketMeshes[bucket];
         if (!geo) return null;
+        const hasWindows = bucket !== 'utility';
         return (
           <mesh key={bucket} geometry={geo} castShadow receiveShadow>
             <meshStandardMaterial
+              ref={(mat) => {
+                facadeMatRefs.current[bucket] = mat;
+              }}
               color={PALETTE_COLORS[bucket]}
+              map={hasWindows ? facadeTextures.map : roofTexture}
+              emissive={hasWindows ? '#ffd27d' : '#000000'}
+              emissiveMap={hasWindows ? facadeTextures.emissiveMap : null}
+              emissiveIntensity={0}
               roughness={0.86}
-              metalness={0.04}
+              metalness={0.05}
             />
           </mesh>
         );
       })}
+
+      {/* Textured concrete roofs */}
+      {mergedRoofGeo && (
+        <mesh geometry={mergedRoofGeo} castShadow receiveShadow>
+          <meshStandardMaterial map={roofTexture} color="#b5afa5" roughness={0.92} />
+        </mesh>
+      )}
+
+      {/* Crisp roof parapet trim borders */}
+      {mergedParapetGeo && (
+        <mesh geometry={mergedParapetGeo} castShadow receiveShadow>
+          <meshStandardMaterial color="#8c8478" roughness={0.85} />
+        </mesh>
+      )}
 
       {/* Single static trimesh collider for accurate concave building footprints */}
       {colliderGeo && (

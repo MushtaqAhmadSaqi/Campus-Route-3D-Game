@@ -1,8 +1,8 @@
 import type { CampusOsmData } from '../data/osmTypes';
 import { multiplayerRig } from '../multiplayer/multiplayerRig';
 import { playerRigState } from '../player/playerRigState';
-import { useGameStore } from '../stores/useGameStore';
-import { buildBikeRaceCheckpoints, buildSoloHideBots } from './raceCourse';
+import { useGameStore, type ScavengerItem } from '../stores/useGameStore';
+import { buildBikeRaceCheckpoints, buildScavengerItems, buildSoloHideBots } from './raceCourse';
 
 function isAllowedToControlMode(): boolean {
   const s = useGameStore.getState();
@@ -14,6 +14,7 @@ export function switchToFreeRoam(broadcast = true) {
   playerRigState.frozen = false;
   store.resetBikeRace();
   store.resetHideAndSeek();
+  store.resetScavengerHunt();
   store.setActiveMiniGame('none');
   store.setLobbyOpen(false);
   if (broadcast && store.multiplayer.status === 'connected') {
@@ -49,6 +50,7 @@ export function applyBikeRaceStart(
 ) {
   const store = useGameStore.getState();
   store.resetHideAndSeek();
+  store.resetScavengerHunt();
   store.setActiveMiniGame('bike-race');
   store.setLobbyOpen(false);
   store.setMapOpen(false);
@@ -148,6 +150,7 @@ export function applyHideAndSeekStart(
 ) {
   const store = useGameStore.getState();
   store.resetBikeRace();
+  store.resetScavengerHunt();
   store.setActiveMiniGame('hide-and-seek');
   store.setLobbyOpen(false);
   store.setMapOpen(false);
@@ -209,4 +212,50 @@ export function skipSoloHideCountdown() {
     phaseTimeRemainingSec: 180,
   });
   store.showToast('Ready or not, here you come! Find the Hiders!', 'success');
+}
+
+export function startScavengerHunt(data: CampusOsmData) {
+  const store = useGameStore.getState();
+  if (!isAllowedToControlMode()) {
+    store.showToast('Only the room host can start mini-games', 'warning');
+    return;
+  }
+
+  const items = buildScavengerItems(data);
+  const startTimeMs = Date.now();
+
+  applyScavengerHuntStart(items, startTimeMs);
+
+  if (store.multiplayer.status === 'connected') {
+    multiplayerRig.adapter.sendGameEvent({
+      type: 'scavenger-start',
+      items,
+      startTimeMs,
+    });
+  }
+}
+
+export function applyScavengerHuntStart(
+  items: ScavengerItem[],
+  startTimeMs: number
+) {
+  const store = useGameStore.getState();
+  store.resetBikeRace();
+  store.resetHideAndSeek();
+  playerRigState.frozen = false;
+  store.setActiveMiniGame('scavenger-hunt');
+  store.setLobbyOpen(false);
+  store.setMapOpen(false);
+
+  store.setScavengerHuntState({
+    phase: 'active',
+    items,
+    startTimeMs,
+    elapsedMs: 0,
+  });
+
+  store.showToast(
+    `Scavenger Hunt started! Find all ${items.length} golden items!`,
+    'info'
+  );
 }
