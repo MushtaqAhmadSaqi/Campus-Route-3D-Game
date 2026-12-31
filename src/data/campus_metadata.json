@@ -1,0 +1,1415 @@
+{
+  "campus": {
+    "name": "COMSATS University Islamabad",
+    "osm_id": "way/1585546346",
+    "requested_center_lat_lon": [
+      33.6518,
+      73.1566
+    ],
+    "boundary_centroid_lat_lon": [
+      33.6498708,
+      73.1559487
+    ],
+    "area_sqm": 160655.4,
+    "bounds_meters": {
+      "min": [
+        -233.86,
+        -10.06,
+        -382.89
+      ],
+      "max": [
+        232.72,
+        22.27,
+        404.9
+      ],
+      "size": [
+        466.57,
+        32.33,
+        787.79
+      ]
+    }
+  },
+  "coordinate_system": {
+    "framework": "Three.js / React Three Fiber",
+    "up_axis": "Y",
+    "handedness": "right-handed",
+    "units": "meters",
+    "axes": {
+      "+X": "East",
+      "+Y": "Up",
+      "-Z": "North",
+      "+Z": "South"
+    },
+    "centered_at": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "elevation": {
+    "source": "AWS Terrarium (SRTM DEM)",
+    "min_asl_m": 486.26,
+    "max_asl_m": 508.7,
+    "mean_asl_m": 493.13,
+    "origin_y_asl_m": 493.13,
+    "total_relief_m": 22.44
+  },
+  "main_gate": {
+    "osm_id": "way/1539774088",
+    "tags": {
+      "barrier": "gate",
+      "name": "Gate 1"
+    },
+    "lat": 33.6524325,
+    "lon": 73.1568852,
+    "elevation_asl_m": 494.48,
+    "position": [
+      86.872,
+      1.353,
+      -284.132
+    ],
+    "eye_position": [
+      86.872,
+      3.103,
+      -284.132
+    ],
+    "inward_direction": [
+      -0.567244,
+      0.0,
+      0.823549
+    ],
+    "yaw_rad": 2.538437,
+    "yaw_deg": 145.44,
+    "look_at": [
+      41.493,
+      5.853,
+      -218.248
+    ],
+    "direction_method": "entrance_road"
+  },
+  "stats": {
+    "mesh_count": 16,
+    "building_count": 82,
+    "mosque_count": 3,
+    "road_segments": 253,
+    "tree_count": 676,
+    "total_vertices": 69102,
+    "total_triangles": 82856,
+    "glb_size_mb": 2.706,
+    "satellite_imagery": "Esri World Imagery (zoom 18, 970x1623 px)"
+  },
+  "buildings": [
+    {
+      "osm_id": "way/407172480",
+      "name": "Academic Block 1",
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 19.6,
+      "levels": 5,
+      "area_sqm": 2343.7,
+      "position": [
+        38.68,
+        -1.47,
+        -137.25
+      ],
+      "roof_y": 18.13
+    },
+    {
+      "osm_id": "way/407172475",
+      "name": "Academic Block II",
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 18.5,
+      "levels": 5,
+      "area_sqm": 2287.1,
+      "position": [
+        -11.37,
+        1.26,
+        -27.48
+      ],
+      "roof_y": 19.76
+    },
+    {
+      "osm_id": "way/1159392020",
+      "name": "Academic Block III",
+      "building_type": "university",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 16.0,
+      "levels": 4,
+      "area_sqm": 2159.5,
+      "position": [
+        -14.76,
+        -0.19,
+        222.91
+      ],
+      "roof_y": 15.81
+    },
+    {
+      "osm_id": "way/263826933",
+      "name": "Junaid Zaidi Library",
+      "building_type": "university",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 15.8,
+      "levels": 4,
+      "area_sqm": 1441.8,
+      "position": [
+        -127.99,
+        -4.24,
+        60.85
+      ],
+      "roof_y": 11.56
+    },
+    {
+      "osm_id": "way/1097694453",
+      "name": "Student Service Center (Cafe)",
+      "building_type": "commercial",
+      "amenity": "fast_food",
+      "is_mosque": false,
+      "height_m": 8.2,
+      "levels": 2,
+      "area_sqm": 1437.5,
+      "position": [
+        -95.99,
+        -4.14,
+        149.95
+      ],
+      "roof_y": 4.06
+    },
+    {
+      "osm_id": "way/407172477",
+      "name": "Faculty Block 2",
+      "building_type": "university",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 23.4,
+      "levels": 6,
+      "area_sqm": 1236.8,
+      "position": [
+        -61.28,
+        -2.11,
+        71.96
+      ],
+      "roof_y": 21.29
+    },
+    {
+      "osm_id": "way/407172476",
+      "name": "Faculty Block I",
+      "building_type": "faculty_sitting",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 15.8,
+      "levels": 4,
+      "area_sqm": 1235.5,
+      "position": [
+        -34.44,
+        0.69,
+        30.16
+      ],
+      "roof_y": 16.49
+    },
+    {
+      "osm_id": "way/1097694478",
+      "name": "N-Block",
+      "building_type": "university",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.4,
+      "levels": 1,
+      "area_sqm": 1062.1,
+      "position": [
+        -152.93,
+        -4.79,
+        138.16
+      ],
+      "roof_y": -0.39
+    },
+    {
+      "osm_id": "way/1584803834",
+      "name": null,
+      "building_type": "carport",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 12.5,
+      "levels": 3,
+      "area_sqm": 701.1,
+      "position": [
+        -26.94,
+        -5.81,
+        -222.61
+      ],
+      "roof_y": 6.69
+    },
+    {
+      "osm_id": "way/1097694463",
+      "name": "Chemistry Department",
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 11.5,
+      "levels": 3,
+      "area_sqm": 697.9,
+      "position": [
+        92.52,
+        7.82,
+        225.82
+      ],
+      "roof_y": 19.32
+    },
+    {
+      "osm_id": "way/1584803828",
+      "name": null,
+      "building_type": "carport",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 12.5,
+      "levels": 3,
+      "area_sqm": 650.0,
+      "position": [
+        -138.91,
+        -5.29,
+        -108.02
+      ],
+      "roof_y": 7.21
+    },
+    {
+      "osm_id": "way/764428279",
+      "name": "COMSATS University Mosque",
+      "building_type": "yes",
+      "amenity": "place_of_worship",
+      "is_mosque": true,
+      "height_m": 9.5,
+      "levels": 2,
+      "area_sqm": 631.0,
+      "position": [
+        -3.64,
+        -4.93,
+        -240.42
+      ],
+      "roof_y": 4.57
+    },
+    {
+      "osm_id": "way/1540312613",
+      "name": "Store",
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.2,
+      "levels": 1,
+      "area_sqm": 586.8,
+      "position": [
+        -51.47,
+        -2.48,
+        193.14
+      ],
+      "roof_y": 1.72
+    },
+    {
+      "osm_id": "way/1097694462",
+      "name": "Student Start-up Buisness Center (SSBC)",
+      "building_type": "university",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 11.5,
+      "levels": 3,
+      "area_sqm": 570.3,
+      "position": [
+        66.46,
+        6.22,
+        202.86
+      ],
+      "roof_y": 17.72
+    },
+    {
+      "osm_id": "way/1540312606",
+      "name": null,
+      "building_type": "roof",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.8,
+      "levels": 1,
+      "area_sqm": 562.9,
+      "position": [
+        -117.85,
+        -4.7,
+        125.53
+      ],
+      "roof_y": 2.3
+    },
+    {
+      "osm_id": "way/1159392040",
+      "name": "Executive car parking",
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.2,
+      "levels": 1,
+      "area_sqm": 499.4,
+      "position": [
+        12.13,
+        -0.17,
+        162.49
+      ],
+      "roof_y": 4.03
+    },
+    {
+      "osm_id": "way/407172479",
+      "name": "Physics Block",
+      "building_type": "university",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 14.0,
+      "levels": 4,
+      "area_sqm": 479.3,
+      "position": [
+        1.31,
+        -1.89,
+        -97.45
+      ],
+      "roof_y": 12.11
+    },
+    {
+      "osm_id": "way/1159392021",
+      "name": null,
+      "building_type": "carport",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 8.2,
+      "levels": 2,
+      "area_sqm": 440.6,
+      "position": [
+        -24.35,
+        -2.96,
+        151.62
+      ],
+      "roof_y": 5.24
+    },
+    {
+      "osm_id": "way/1584803830",
+      "name": null,
+      "building_type": "carport",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 8.2,
+      "levels": 2,
+      "area_sqm": 357.6,
+      "position": [
+        -91.01,
+        -5.27,
+        -153.24
+      ],
+      "roof_y": 2.93
+    },
+    {
+      "osm_id": "way/1584803827",
+      "name": null,
+      "building_type": "carport",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 8.2,
+      "levels": 2,
+      "area_sqm": 355.1,
+      "position": [
+        -161.17,
+        -5.42,
+        -78.61
+      ],
+      "roof_y": 2.78
+    },
+    {
+      "osm_id": "way/1159392037",
+      "name": null,
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 8.2,
+      "levels": 2,
+      "area_sqm": 341.8,
+      "position": [
+        14.14,
+        0.94,
+        180.44
+      ],
+      "roof_y": 9.14
+    },
+    {
+      "osm_id": "way/1584803833",
+      "name": null,
+      "building_type": "carport",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 8.2,
+      "levels": 2,
+      "area_sqm": 323.4,
+      "position": [
+        -45.97,
+        -6.19,
+        -202.8
+      ],
+      "roof_y": 2.01
+    },
+    {
+      "osm_id": "way/1584803831",
+      "name": null,
+      "building_type": "carport",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 8.2,
+      "levels": 2,
+      "area_sqm": 314.1,
+      "position": [
+        -65.62,
+        -5.94,
+        -179.55
+      ],
+      "roof_y": 2.26
+    },
+    {
+      "osm_id": "way/1584803829",
+      "name": null,
+      "building_type": "carport",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 8.2,
+      "levels": 2,
+      "area_sqm": 301.6,
+      "position": [
+        -111.92,
+        -4.93,
+        -134.07
+      ],
+      "roof_y": 3.27
+    },
+    {
+      "osm_id": "way/1584803823",
+      "name": null,
+      "building_type": "carport",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 8.2,
+      "levels": 2,
+      "area_sqm": 288.4,
+      "position": [
+        -217.59,
+        -5.97,
+        1.22
+      ],
+      "roof_y": 2.23
+    },
+    {
+      "osm_id": "way/1159392034",
+      "name": null,
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 8.2,
+      "levels": 2,
+      "area_sqm": 279.7,
+      "position": [
+        -77.25,
+        -4.39,
+        -117.41
+      ],
+      "roof_y": 3.81
+    },
+    {
+      "osm_id": "way/1584803826",
+      "name": null,
+      "building_type": "carport",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 8.2,
+      "levels": 2,
+      "area_sqm": 278.0,
+      "position": [
+        -179.89,
+        -5.42,
+        -57.99
+      ],
+      "roof_y": 2.78
+    },
+    {
+      "osm_id": "way/1159464261",
+      "name": "Bus stand",
+      "building_type": "shed",
+      "amenity": "bus_station",
+      "is_mosque": false,
+      "height_m": 4.2,
+      "levels": 1,
+      "area_sqm": 250.2,
+      "position": [
+        161.89,
+        14.46,
+        285.99
+      ],
+      "roof_y": 18.66
+    },
+    {
+      "osm_id": "way/1584803825",
+      "name": null,
+      "building_type": "carport",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 8.2,
+      "levels": 2,
+      "area_sqm": 246.4,
+      "position": [
+        -194.1,
+        -5.54,
+        -40.67
+      ],
+      "roof_y": 2.66
+    },
+    {
+      "osm_id": "way/1586149998",
+      "name": null,
+      "building_type": "carport",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 3.0,
+      "levels": 1,
+      "area_sqm": 236.7,
+      "position": [
+        15.77,
+        0.99,
+        -84.11
+      ],
+      "roof_y": 3.99
+    },
+    {
+      "osm_id": "way/1159392022",
+      "name": "Nano Lab",
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 6.0,
+      "levels": 2,
+      "area_sqm": 215.3,
+      "position": [
+        100.83,
+        4.61,
+        -103.34
+      ],
+      "roof_y": 10.61
+    },
+    {
+      "osm_id": "way/1159392032",
+      "name": null,
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.5,
+      "levels": 1,
+      "area_sqm": 206.4,
+      "position": [
+        140.75,
+        2.47,
+        -152.13
+      ],
+      "roof_y": 6.97
+    },
+    {
+      "osm_id": "way/1585837715",
+      "name": null,
+      "building_type": "container",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 2.6,
+      "levels": 1,
+      "area_sqm": 182.4,
+      "position": [
+        -224.47,
+        -6.07,
+        72.47
+      ],
+      "roof_y": -3.47
+    },
+    {
+      "osm_id": "way/1584803822",
+      "name": null,
+      "building_type": "carport",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.5,
+      "levels": 1,
+      "area_sqm": 175.0,
+      "position": [
+        -223.33,
+        -5.73,
+        22.39
+      ],
+      "roof_y": -1.23
+    },
+    {
+      "osm_id": "way/1585856232",
+      "name": null,
+      "building_type": "roof",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.2,
+      "levels": 1,
+      "area_sqm": 161.9,
+      "position": [
+        -70.46,
+        -4.62,
+        -127.66
+      ],
+      "roof_y": 5.88
+    },
+    {
+      "osm_id": "way/1584803824",
+      "name": null,
+      "building_type": "carport",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.5,
+      "levels": 1,
+      "area_sqm": 159.0,
+      "position": [
+        -207.45,
+        -5.83,
+        -21.28
+      ],
+      "roof_y": -1.33
+    },
+    {
+      "osm_id": "way/1586151394",
+      "name": null,
+      "building_type": "carport",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 3.0,
+      "levels": 1,
+      "area_sqm": 150.7,
+      "position": [
+        28.22,
+        1.47,
+        -82.68
+      ],
+      "roof_y": 4.47
+    },
+    {
+      "osm_id": "way/1585864570",
+      "name": null,
+      "building_type": "carport",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.5,
+      "levels": 1,
+      "area_sqm": 148.2,
+      "position": [
+        -225.36,
+        -5.62,
+        41.06
+      ],
+      "roof_y": -1.12
+    },
+    {
+      "osm_id": "way/1159392028",
+      "name": "Executive car parking",
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.2,
+      "levels": 1,
+      "area_sqm": 120.9,
+      "position": [
+        32.8,
+        3.48,
+        212.4
+      ],
+      "roof_y": 7.68
+    },
+    {
+      "osm_id": "way/1159464264",
+      "name": "Mechanic shop",
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.5,
+      "levels": 1,
+      "area_sqm": 120.3,
+      "position": [
+        173.55,
+        14.16,
+        329.06
+      ],
+      "roof_y": 18.66
+    },
+    {
+      "osm_id": "way/1159464259",
+      "name": "Bus stand",
+      "building_type": "shed",
+      "amenity": "bus_station",
+      "is_mosque": false,
+      "height_m": 4.2,
+      "levels": 1,
+      "area_sqm": 115.8,
+      "position": [
+        158.92,
+        14.59,
+        268.98
+      ],
+      "roof_y": 18.79
+    },
+    {
+      "osm_id": "way/1159464271",
+      "name": "Sculpture Studio 2",
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.0,
+      "levels": 1,
+      "area_sqm": 115.0,
+      "position": [
+        62.12,
+        6.1,
+        -31.38
+      ],
+      "roof_y": 10.1
+    },
+    {
+      "osm_id": "way/1159464269",
+      "name": null,
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.0,
+      "levels": 1,
+      "area_sqm": 113.0,
+      "position": [
+        74.16,
+        5.93,
+        -55.11
+      ],
+      "roof_y": 9.93
+    },
+    {
+      "osm_id": "way/1585416065",
+      "name": "medical center",
+      "building_type": "yes",
+      "amenity": "clinic",
+      "is_mosque": false,
+      "height_m": 4.5,
+      "levels": 1,
+      "area_sqm": 104.5,
+      "position": [
+        -17.18,
+        -2.64,
+        116.78
+      ],
+      "roof_y": 1.86
+    },
+    {
+      "osm_id": "way/1159392014",
+      "name": "Transport Office",
+      "building_type": "transportation",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.5,
+      "levels": 1,
+      "area_sqm": 103.7,
+      "position": [
+        -3.1,
+        -2.03,
+        138.24
+      ],
+      "roof_y": 2.47
+    },
+    {
+      "osm_id": "way/1586152239",
+      "name": null,
+      "building_type": "carport",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 3.0,
+      "levels": 1,
+      "area_sqm": 100.8,
+      "position": [
+        35.74,
+        1.54,
+        -93.46
+      ],
+      "roof_y": 4.54
+    },
+    {
+      "osm_id": "way/1584809403",
+      "name": "Nursery Play Area",
+      "building_type": "shed",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.2,
+      "levels": 1,
+      "area_sqm": 93.3,
+      "position": [
+        -79.56,
+        -3.27,
+        87.99
+      ],
+      "roof_y": 0.93
+    },
+    {
+      "osm_id": "way/1159464265",
+      "name": null,
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.5,
+      "levels": 1,
+      "area_sqm": 89.5,
+      "position": [
+        180.72,
+        15.06,
+        310.88
+      ],
+      "roof_y": 19.56
+    },
+    {
+      "osm_id": "way/1159392025",
+      "name": null,
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.5,
+      "levels": 1,
+      "area_sqm": 89.1,
+      "position": [
+        127.67,
+        3.05,
+        -135.33
+      ],
+      "roof_y": 7.55
+    },
+    {
+      "osm_id": "way/1159464262",
+      "name": null,
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.5,
+      "levels": 1,
+      "area_sqm": 77.7,
+      "position": [
+        171.8,
+        15.07,
+        298.06
+      ],
+      "roof_y": 19.57
+    },
+    {
+      "osm_id": "way/1159392036",
+      "name": "Bioscienes lab",
+      "building_type": "laboratory",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 3.0,
+      "levels": 1,
+      "area_sqm": 77.5,
+      "position": [
+        117.93,
+        3.45,
+        -125.1
+      ],
+      "roof_y": 6.45
+    },
+    {
+      "osm_id": "way/1585425290",
+      "name": "Power House",
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.2,
+      "levels": 1,
+      "area_sqm": 76.0,
+      "position": [
+        10.72,
+        2.34,
+        50.5
+      ],
+      "roof_y": 6.54
+    },
+    {
+      "osm_id": "relation/21115168",
+      "name": "Greenhouse 1",
+      "building_type": "greenhouse",
+      "amenity": "greenhouse",
+      "is_mosque": false,
+      "height_m": 3.0,
+      "levels": 1,
+      "area_sqm": 73.6,
+      "position": [
+        53.77,
+        6.04,
+        -17.62
+      ],
+      "roof_y": 9.04
+    },
+    {
+      "osm_id": "way/1585473712",
+      "name": "Transport office",
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.5,
+      "levels": 1,
+      "area_sqm": 69.2,
+      "position": [
+        -11.34,
+        -2.49,
+        129.99
+      ],
+      "roof_y": 2.01
+    },
+    {
+      "osm_id": "way/1159392026",
+      "name": "Sports Office",
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.5,
+      "levels": 1,
+      "area_sqm": 69.1,
+      "position": [
+        12.61,
+        5.24,
+        308.94
+      ],
+      "roof_y": 9.74
+    },
+    {
+      "osm_id": "way/1540287683",
+      "name": "Sculpture Studio 1",
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.5,
+      "levels": 1,
+      "area_sqm": 67.8,
+      "position": [
+        45.29,
+        5.91,
+        -3.94
+      ],
+      "roof_y": 10.41
+    },
+    {
+      "osm_id": "way/1585864571",
+      "name": null,
+      "building_type": "carport",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.5,
+      "levels": 1,
+      "area_sqm": 63.8,
+      "position": [
+        -226.23,
+        -5.66,
+        56.27
+      ],
+      "roof_y": -1.16
+    },
+    {
+      "osm_id": "way/1585870077",
+      "name": null,
+      "building_type": "shed",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.2,
+      "levels": 1,
+      "area_sqm": 61.4,
+      "position": [
+        -225.91,
+        -6.51,
+        89.38
+      ],
+      "roof_y": -2.31
+    },
+    {
+      "osm_id": "way/1543048068",
+      "name": null,
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.5,
+      "levels": 1,
+      "area_sqm": 60.1,
+      "position": [
+        -110.57,
+        -4.58,
+        96.59
+      ],
+      "roof_y": -0.08
+    },
+    {
+      "osm_id": "way/1585446480",
+      "name": null,
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 10.5,
+      "levels": 3,
+      "area_sqm": 58.4,
+      "position": [
+        -76.16,
+        -4.26,
+        141.51
+      ],
+      "roof_y": 6.24
+    },
+    {
+      "osm_id": "way/1159392039",
+      "name": null,
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.5,
+      "levels": 1,
+      "area_sqm": 53.9,
+      "position": [
+        141.93,
+        1.19,
+        -234.3
+      ],
+      "roof_y": 5.69
+    },
+    {
+      "osm_id": "way/1585424373",
+      "name": "Power House",
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.4,
+      "levels": 1,
+      "area_sqm": 52.3,
+      "position": [
+        4.1,
+        1.43,
+        61.81
+      ],
+      "roof_y": 5.83
+    },
+    {
+      "osm_id": "way/1585423321",
+      "name": null,
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.5,
+      "levels": 1,
+      "area_sqm": 51.7,
+      "position": [
+        -90.96,
+        -4.48,
+        122.26
+      ],
+      "roof_y": 0.02
+    },
+    {
+      "osm_id": "way/1585533211",
+      "name": null,
+      "building_type": "roof",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.2,
+      "levels": 1,
+      "area_sqm": 51.1,
+      "position": [
+        -4.23,
+        -5.22,
+        -181.21
+      ],
+      "roof_y": -1.02
+    },
+    {
+      "osm_id": "way/1584539381",
+      "name": "ablution area",
+      "building_type": "yes",
+      "amenity": "place_of_worship",
+      "is_mosque": true,
+      "height_m": 5.5,
+      "levels": 1,
+      "area_sqm": 50.1,
+      "position": [
+        -1.34,
+        -4.8,
+        -262.26
+      ],
+      "roof_y": 0.7
+    },
+    {
+      "osm_id": "way/1159392041",
+      "name": "Horticulture office",
+      "building_type": "office",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 3.0,
+      "levels": 1,
+      "area_sqm": 49.8,
+      "position": [
+        117.21,
+        3.97,
+        -112.7
+      ],
+      "roof_y": 6.97
+    },
+    {
+      "osm_id": "way/1159392031",
+      "name": null,
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.5,
+      "levels": 1,
+      "area_sqm": 49.6,
+      "position": [
+        81.34,
+        -1.14,
+        -178.42
+      ],
+      "roof_y": 3.36
+    },
+    {
+      "osm_id": "way/1159392030",
+      "name": null,
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.5,
+      "levels": 1,
+      "area_sqm": 46.3,
+      "position": [
+        135.02,
+        1.2,
+        -224.33
+      ],
+      "roof_y": 5.7
+    },
+    {
+      "osm_id": "way/1159464263",
+      "name": null,
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.5,
+      "levels": 1,
+      "area_sqm": 43.4,
+      "position": [
+        162.26,
+        13.17,
+        327.63
+      ],
+      "roof_y": 17.67
+    },
+    {
+      "osm_id": "way/1159392029",
+      "name": null,
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.5,
+      "levels": 1,
+      "area_sqm": 38.3,
+      "position": [
+        188.66,
+        0.18,
+        -228.55
+      ],
+      "roof_y": 4.68
+    },
+    {
+      "osm_id": "way/1584923555",
+      "name": null,
+      "building_type": "guardhouse",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.4,
+      "levels": 1,
+      "area_sqm": 37.9,
+      "position": [
+        95.47,
+        1.68,
+        -281.64
+      ],
+      "roof_y": 6.08
+    },
+    {
+      "osm_id": "way/1540287684",
+      "name": "Greenhouse 2",
+      "building_type": "greenhouse",
+      "amenity": "greenhouse",
+      "is_mosque": false,
+      "height_m": 3.0,
+      "levels": 1,
+      "area_sqm": 30.7,
+      "position": [
+        82.57,
+        5.84,
+        -65.22
+      ],
+      "roof_y": 8.84
+    },
+    {
+      "osm_id": "way/1585804489",
+      "name": "University Bus wash",
+      "building_type": "shed",
+      "amenity": "car_wash",
+      "is_mosque": false,
+      "height_m": 4.2,
+      "levels": 1,
+      "area_sqm": 29.2,
+      "position": [
+        168.04,
+        13.88,
+        320.61
+      ],
+      "roof_y": 18.08
+    },
+    {
+      "osm_id": "way/1585840766",
+      "name": "Dugout",
+      "building_type": "pavilion",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 8.0,
+      "levels": 2,
+      "area_sqm": 25.2,
+      "position": [
+        45.36,
+        11.29,
+        361.22
+      ],
+      "roof_y": 19.29
+    },
+    {
+      "osm_id": "way/1585449961",
+      "name": null,
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.5,
+      "levels": 1,
+      "area_sqm": 24.1,
+      "position": [
+        -88.59,
+        -4.43,
+        121.81
+      ],
+      "roof_y": 0.07
+    },
+    {
+      "osm_id": "way/1585428640",
+      "name": null,
+      "building_type": "roof",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.2,
+      "levels": 1,
+      "area_sqm": 23.2,
+      "position": [
+        -77.91,
+        -4.34,
+        132.98
+      ],
+      "roof_y": 3.06
+    },
+    {
+      "osm_id": "way/1585330580",
+      "name": null,
+      "building_type": "roof",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 3.5,
+      "levels": 1,
+      "area_sqm": 19.5,
+      "position": [
+        -99.36,
+        -4.56,
+        115.8
+      ],
+      "roof_y": 2.14
+    },
+    {
+      "osm_id": "way/1586113723",
+      "name": null,
+      "building_type": "guardhouse",
+      "amenity": "security_booth",
+      "is_mosque": false,
+      "height_m": 6.5,
+      "levels": 2,
+      "area_sqm": 18.4,
+      "position": [
+        -158.62,
+        -5.52,
+        -91.54
+      ],
+      "roof_y": 0.98
+    },
+    {
+      "osm_id": "way/1584867100",
+      "name": "ablution area",
+      "building_type": "yes",
+      "amenity": "place_of_worship",
+      "is_mosque": true,
+      "height_m": 5.5,
+      "levels": 1,
+      "area_sqm": 17.1,
+      "position": [
+        73.96,
+        -1.43,
+        -193.71
+      ],
+      "roof_y": 4.07
+    },
+    {
+      "osm_id": "way/1585428251",
+      "name": null,
+      "building_type": "roof",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.2,
+      "levels": 1,
+      "area_sqm": 14.8,
+      "position": [
+        -72.11,
+        -4.26,
+        138.07
+      ],
+      "roof_y": 3.14
+    },
+    {
+      "osm_id": "way/1584864091",
+      "name": null,
+      "building_type": "university",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 7.32,
+      "levels": 2,
+      "area_sqm": 8.4,
+      "position": [
+        44.28,
+        -2.85,
+        -317.41
+      ],
+      "roof_y": 4.46
+    },
+    {
+      "osm_id": "way/1585802208",
+      "name": "Securitas",
+      "building_type": "yes",
+      "amenity": null,
+      "is_mosque": false,
+      "height_m": 4.5,
+      "levels": 1,
+      "area_sqm": 5.9,
+      "position": [
+        35.35,
+        9.99,
+        346.83
+      ],
+      "roof_y": 14.49
+    }
+  ]
+}
