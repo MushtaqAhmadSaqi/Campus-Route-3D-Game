@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { campusMetadata } from '../data/campusMetadata';
 import type { CampusOsmData } from '../data/osmTypes';
 import { playerRigState } from '../player/playerRigState';
 import {
@@ -9,6 +10,7 @@ import {
   polygonToXZ,
   type XZ,
 } from './osmProjection';
+import { sampleGroundHeight, useTerrainReadyVersion } from './terrainHeight';
 
 interface DuskAmbienceProps {
   data: CampusOsmData;
@@ -16,18 +18,20 @@ interface DuskAmbienceProps {
 
 interface LampSpec {
   x: number;
+  y: number;
   z: number;
   yaw: number;
 }
 
 /**
- * Lightweight instanced campus streetlamps (strictly inside campusBoundary)
- * with warm dusk bulbs and subtle ground illumination pools. Building window
- * glazing and dusk interior glow are now integrated directly into the 3D
- * recessed windows inside OutdoorBuildings.tsx and OsmIndoorBuilder.tsx.
+ * Lightweight instanced campus streetlamps (strictly inside campusBoundary),
+ * dynamically snapped to the real 22.4m sloped SRTM terrain from comsats_campus.glb.
  */
 export function DuskAmbience({ data }: DuskAmbienceProps) {
+  const terrainVersion = useTerrainReadyVersion();
+
   const lamps = useMemo(() => {
+    void terrainVersion;
     const buildingPolys: XZ[][] = [];
     for (const b of data.buildings) {
       const poly = polygonToXZ(b.polygon);
@@ -76,6 +80,9 @@ export function DuskAmbience({ data }: DuskAmbienceProps) {
           const key = `${gx}:${gz}`;
           if (grid.has(key)) continue;
 
+          const [mgX, , mgZ] = campusMetadata.main_gate.position;
+          if (Math.hypot(lx - mgX, lz - mgZ) < 15) continue;
+
           if (boundary.length >= 3 && !pointInPolygonXZ([lx, lz], boundary)) continue;
 
           let insideBldg = false;
@@ -88,14 +95,15 @@ export function DuskAmbience({ data }: DuskAmbienceProps) {
           if (insideBldg) continue;
 
           grid.add(key);
-          lampList.push({ x: lx, z: lz, yaw: Math.atan2(nx, nz) });
+          const ly = sampleGroundHeight(lx, lz, 0);
+          lampList.push({ x: lx, y: ly, z: lz, yaw: Math.atan2(nx, nz) });
         }
         accum += len - posAlong;
       }
     }
 
     return lampList;
-  }, [data]);
+  }, [data, terrainVersion]);
 
   const poleRef = useRef<THREE.InstancedMesh>(null);
   const armRef = useRef<THREE.InstancedMesh>(null);
@@ -108,25 +116,21 @@ export function DuskAmbience({ data }: DuskAmbienceProps) {
     const dummy = new THREE.Object3D();
     if (poleRef.current && armRef.current && headRef.current && haloRef.current) {
       lamps.forEach((lp, i) => {
-        // Architectural dark charcoal pole
-        dummy.position.set(lp.x, 2.35, lp.z);
+        dummy.position.set(lp.x, lp.y + 2.35, lp.z);
         dummy.rotation.set(0, lp.yaw, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         poleRef.current!.setMatrixAt(i, dummy.matrix);
 
-        // Short cantilevered bracket arm
-        dummy.position.set(lp.x, 4.66, lp.z);
+        dummy.position.set(lp.x, lp.y + 4.66, lp.z);
         dummy.updateMatrix();
         armRef.current!.setMatrixAt(i, dummy.matrix);
 
-        // Warm luminaire head
-        dummy.position.set(lp.x, 4.78, lp.z);
+        dummy.position.set(lp.x, lp.y + 4.78, lp.z);
         dummy.updateMatrix();
         headRef.current!.setMatrixAt(i, dummy.matrix);
 
-        // Subtle warm ground glow pool at dusk
-        dummy.position.set(lp.x, 0.04, lp.z);
+        dummy.position.set(lp.x, lp.y + 0.08, lp.z);
         dummy.rotation.set(-Math.PI / 2, 0, 0);
         dummy.updateMatrix();
         haloRef.current!.setMatrixAt(i, dummy.matrix);

@@ -1,10 +1,19 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { Html } from '@react-three/drei';
 import { CAMPUS_NPCS, type CampusNpcSpec } from '../data/campusNpcs';
 import { StylizedAvatarMesh } from '../player/StylizedAvatarMesh';
 import { useGameStore } from '../stores/useGameStore';
+import { sampleGroundHeight, useTerrainReadyVersion } from './terrainHeight';
 
-function NpcEntity({ npc, hideLabel }: { npc: CampusNpcSpec; hideLabel: boolean }) {
+function NpcEntity({
+  npc,
+  y,
+  hideLabel,
+}: {
+  npc: CampusNpcSpec;
+  y: number;
+  hideLabel: boolean;
+}) {
   const getPose = useCallback(
     () => ({
       anim: 'idle' as const,
@@ -16,7 +25,7 @@ function NpcEntity({ npc, hideLabel }: { npc: CampusNpcSpec; hideLabel: boolean 
   );
 
   return (
-    <group position={npc.position} rotation={[0, npc.yaw, 0]} name={`npc-${npc.id}`}>
+    <group position={[npc.position[0], y, npc.position[2]]} rotation={[0, npc.yaw, 0]} name={`npc-${npc.id}`}>
       <StylizedAvatarMesh accentColor={npc.avatarColor} getPose={getPose} />
       {!hideLabel && (
         <Html position={[0, 2.08, 0]} center distanceFactor={36} occlude={false} style={{ pointerEvents: 'none' }}>
@@ -40,6 +49,8 @@ export function CampusNPCs() {
   const lobbyOpen = useGameStore((s) => s.lobbyOpen);
   const settingsOpen = useGameStore((s) => s.settingsOpen);
   const activeNpcId = useGameStore((s) => s.activeNpcId);
+  const terrainVersion = useTerrainReadyVersion();
+
   const hideLabels =
     activeMiniGame === 'hide-and-seek' ||
     mapOpen ||
@@ -47,10 +58,17 @@ export function CampusNPCs() {
     settingsOpen ||
     activeNpcId !== null;
 
+  const npcHeights = useMemo(() => {
+    void terrainVersion;
+    return CAMPUS_NPCS.map((npc) =>
+      sampleGroundHeight(npc.position[0], npc.position[2], npc.position[1])
+    );
+  }, [terrainVersion]);
+
   return (
     <group name="campus-npcs">
-      {CAMPUS_NPCS.map((npc) => (
-        <NpcEntity key={npc.id} npc={npc} hideLabel={hideLabels} />
+      {CAMPUS_NPCS.map((npc, i) => (
+        <NpcEntity key={npc.id} npc={npc} y={npcHeights[i]} hideLabel={hideLabels} />
       ))}
     </group>
   );

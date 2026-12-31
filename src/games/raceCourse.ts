@@ -1,11 +1,13 @@
+import { campusMetadata } from '../data/campusMetadata';
 import type { CampusOsmData } from '../data/osmTypes';
-import type { BotHider } from '../stores/useGameStore';
+import type { BotHider, ScavengerItem } from '../stores/useGameStore';
 import {
   latLonToWorldMeters,
   pointInPolygonXZ,
   polygonToXZ,
   type XZ,
 } from '../world/osmProjection';
+import { sampleGroundHeight } from '../world/terrainHeight';
 
 const ALLOWED_RACE_HIGHWAYS = new Set([
   'tertiary',
@@ -17,13 +19,16 @@ const ALLOWED_RACE_HIGHWAYS = new Set([
 
 /**
  * Generates a connected outdoor Bike Grand Prix checkpoint circuit along
- * valid OSM campus roads starting near the main spawn point.
+ * valid OSM campus roads starting near the real COMSATS Main Gate.
  */
 export function buildBikeRaceCheckpoints(
   data: CampusOsmData,
   targetCount = 10
 ): [number, number][] {
-  const spawn = latLonToWorldMeters(data.spawnPoint.lat, data.spawnPoint.lon);
+  const spawn: XZ = [
+    campusMetadata.main_gate.position[0],
+    campusMetadata.main_gate.position[2],
+  ];
 
   const nodes: XZ[] = [];
   const adj: Set<number>[] = [];
@@ -56,7 +61,6 @@ export function buildBikeRaceCheckpoints(
     }
   }
 
-  // Stitch nearby endpoints within 10m for continuous loops
   for (let i = 0; i < nodes.length; i++) {
     if (adj[i].size > 2) continue;
     for (let j = i + 1; j < nodes.length; j++) {
@@ -80,18 +84,19 @@ export function buildBikeRaceCheckpoints(
 
   if (startId === -1) {
     return [
-      [spawn[0], spawn[1]],
-      [spawn[0] + 40, spawn[1]],
-      [spawn[0] + 80, spawn[1] - 30],
-      [spawn[0] + 60, spawn[1] - 75],
-      [spawn[0] + 10, spawn[1] - 90],
-      [spawn[0] - 35, spawn[1] - 60],
-      [spawn[0] - 50, spawn[1] - 15],
-      [spawn[0] - 25, spawn[1] + 25],
+      [80, -270],
+      [48, -225],
+      [16, -180],
+      [26, -135],
+      [14, -85],
+      [-2, -25],
+      [-30, 35],
+      [-70, 95],
+      [-92, 145],
+      [-20, 215],
     ];
   }
 
-  // BFS outward along connected campus roads to collect well-spaced ordered checkpoints
   const visited = new Set<number>([startId]);
   const queue: number[] = [startId];
   const ordered: number[] = [];
@@ -122,17 +127,14 @@ export function buildBikeRaceCheckpoints(
 }
 
 /**
- * Generates 3 practice Hider bots for solo Hide & Seek testing (including one inside
- * Academic Block 1's verified corridor and two in nearby outdoor campus spots).
+ * Generates 3 practice Hider bots in real `campus_metadata.json` world space,
+ * snapped cleanly to the sloped SRTM terrain.
  */
 export function buildSoloHideBots(data: CampusOsmData): BotHider[] {
   const solidPolys = data.buildings
-    .filter((b) => !b.hasOsmIndoor && !b.selfIndoorRoom)
     .map((b) => polygonToXZ(b.polygon))
     .filter((p) => p.length >= 3);
   const boundaryPoly = polygonToXZ(data.campusBoundary);
-
-  const spawn = latLonToWorldMeters(data.spawnPoint.lat, data.spawnPoint.lon);
 
   const isClear = (x: number, z: number) =>
     (boundaryPoly.length < 3 || pointInPolygonXZ([x, z], boundaryPoly)) &&
@@ -145,28 +147,29 @@ export function buildSoloHideBots(data: CampusOsmData): BotHider[] {
     return fallback;
   };
 
-  // Spot 1: inside Academic Block 1 ground-floor corridor (-25, 96)
-  const spot1: [number, number] = [-25, 96];
-  // Spot 2: nearby open plaza inside Main Gate boulevard
-  const mg = latLonToWorldMeters(data.mainGate.center[0], data.mainGate.center[1]);
-  const inX = Math.sin(data.mainGate.inwardYaw);
-  const inZ = Math.cos(data.mainGate.inwardYaw);
+  const spot1 = pickSafe(
+    [
+      [48, -225],
+      [54, -232],
+      [42, -218],
+    ],
+    [48, -225]
+  );
   const spot2 = pickSafe(
     [
-      [mg[0] + inX * 22, mg[1] + inZ * 22],
-      [spawn[0] + 6, spawn[1] + 4],
-      [mg[0] + inX * 14, mg[1] + inZ * 14],
+      [24, -142],
+      [20, -138],
+      [28, -148],
     ],
-    [mg[0] + inX * 16, mg[1] + inZ * 16]
+    [24, -142]
   );
-  // Spot 3: walkway near Mosque / northern lawn inside campus
   const spot3 = pickSafe(
     [
-      [-32, -32],
-      [mg[0] + inX * 36, mg[1] + inZ * 36],
-      [-10, 0],
+      [14, -235],
+      [18, -228],
+      [10, -226],
     ],
-    [-25, 45]
+    [14, -235]
   );
 
   return [
@@ -174,7 +177,7 @@ export function buildSoloHideBots(data: CampusOsmData): BotHider[] {
       id: 'bot-ali',
       name: 'Ali (Bot)',
       avatarColor: '#34d399',
-      position: [spot1[0], 0, spot1[1]],
+      position: [spot1[0], sampleGroundHeight(spot1[0], spot1[1], 0), spot1[1]],
       yaw: 0.6,
       tagged: false,
     },
@@ -182,7 +185,7 @@ export function buildSoloHideBots(data: CampusOsmData): BotHider[] {
       id: 'bot-sara',
       name: 'Sara (Bot)',
       avatarColor: '#f59e0b',
-      position: [spot2[0], 0, spot2[1]],
+      position: [spot2[0], sampleGroundHeight(spot2[0], spot2[1], -1.5), spot2[1]],
       yaw: -1.1,
       tagged: false,
     },
@@ -190,98 +193,43 @@ export function buildSoloHideBots(data: CampusOsmData): BotHider[] {
       id: 'bot-hamza',
       name: 'Hamza (Bot)',
       avatarColor: '#a78bfa',
-      position: [spot3[0], 0, spot3[1]],
+      position: [spot3[0], sampleGroundHeight(spot3[0], spot3[1], -4.5), spot3[1]],
       yaw: 2.3,
       tagged: false,
     },
   ];
 }
 
-export function buildScavengerItems(data: CampusOsmData) {
-  const mg = latLonToWorldMeters(data.mainGate.center[0], data.mainGate.center[1]);
-  const inX = Math.sin(data.mainGate.inwardYaw);
-  const inZ = Math.cos(data.mainGate.inwardYaw);
-
-  return [
-    {
-      id: 'scav-1',
-      label: 'Main Gate Boulevard Badge',
-      kind: 'badge' as const,
-      position: [mg[0] + inX * 16, 1.0, mg[1] + inZ * 16] as [number, number, number],
-      collected: false,
-      isIndoor: false,
-    },
-    {
-      id: 'scav-2',
-      label: 'AB-1 Corridor Coffee',
-      kind: 'coffee' as const,
-      position: [-25, 1.0, 96] as [number, number, number],
-      collected: false,
-      isIndoor: true,
-    },
-    {
-      id: 'scav-3',
-      label: 'Classroom G06 Badge',
-      kind: 'badge' as const,
-      position: [-9.2, 1.0, 45.7] as [number, number, number],
-      collected: false,
-      isIndoor: true,
-    },
-    {
-      id: 'scav-4',
-      label: 'Physics Courtyard Cup',
-      kind: 'coffee' as const,
-      position: [-68.0, 1.0, 123.5] as [number, number, number],
-      collected: false,
-      isIndoor: false,
-    },
-    {
-      id: 'scav-5',
-      label: 'Sculpture Plaza Badge',
-      kind: 'badge' as const,
-      position: [4.5, 1.0, 178.0] as [number, number, number],
-      collected: false,
-      isIndoor: false,
-    },
-    {
-      id: 'scav-6',
-      label: 'AB-2 Entrance Cup',
-      kind: 'coffee' as const,
-      position: [-65.0, 1.0, 191.0] as [number, number, number],
-      collected: false,
-      isIndoor: false,
-    },
-    {
-      id: 'scav-7',
-      label: 'Library Steps Badge',
-      kind: 'badge' as const,
-      position: [-180.0, 1.0, 255.0] as [number, number, number],
-      collected: false,
-      isIndoor: false,
-    },
-    {
-      id: 'scav-8',
-      label: 'Cafe Mocha Cup',
-      kind: 'coffee' as const,
-      position: [-137.0, 1.0, 342.0] as [number, number, number],
-      collected: false,
-      isIndoor: false,
-    },
-    {
-      id: 'scav-9',
-      label: 'Faculty Walkway Badge',
-      kind: 'badge' as const,
-      position: [-112.0, 1.0, 240.0] as [number, number, number],
-      collected: false,
-      isIndoor: false,
-    },
-    {
-      id: 'scav-10',
-      label: 'Mosque Courtyard Badge',
-      kind: 'badge' as const,
-      position: [-50.0, 1.0, -49.0] as [number, number, number],
-      collected: false,
-      isIndoor: false,
-    },
+/**
+ * Generates 10 Scavenger Hunt collectibles placed around real COMSATS landmarks
+ * from `campus_metadata.json`, snapped cleanly onto the sloped terrain.
+ */
+export function buildScavengerItems(_data: CampusOsmData): ScavengerItem[] {
+  const spots: {
+    id: string;
+    label: string;
+    kind: 'badge' | 'coffee';
+    xz: [number, number];
+    fallbackY: number;
+  }[] = [
+    { id: 'scav-1', label: 'Main Gate Boulevard Badge', kind: 'badge', xz: [72, -262], fallbackY: 1.1 },
+    { id: 'scav-2', label: 'Mosque Courtyard Badge', kind: 'badge', xz: [12, -235], fallbackY: -4.6 },
+    { id: 'scav-3', label: 'Academic Block 1 Coffee', kind: 'coffee', xz: [26, -138], fallbackY: -1.4 },
+    { id: 'scav-4', label: 'Physics Block Cup', kind: 'coffee', xz: [16, -98], fallbackY: -1.8 },
+    { id: 'scav-5', label: 'Academic Block II Badge', kind: 'badge', xz: [8, -28], fallbackY: 1.2 },
+    { id: 'scav-6', label: 'Faculty Block I Cup', kind: 'coffee', xz: [-18, 28], fallbackY: 0.7 },
+    { id: 'scav-7', label: 'Library Steps Badge', kind: 'badge', xz: [-112, 54], fallbackY: -4.1 },
+    { id: 'scav-8', label: 'Cafe Mocha Cup', kind: 'coffee', xz: [-80, 142], fallbackY: -4.0 },
+    { id: 'scav-9', label: 'Chemistry Courtyard Badge', kind: 'badge', xz: [78, 218], fallbackY: 7.4 },
+    { id: 'scav-10', label: 'Academic Block III Badge', kind: 'badge', xz: [-2, 212], fallbackY: 0.0 },
   ];
+
+  return spots.map((s) => ({
+    id: s.id,
+    label: s.label,
+    kind: s.kind,
+    position: [s.xz[0], sampleGroundHeight(s.xz[0], s.xz[1], s.fallbackY) + 1.05, s.xz[1]],
+    collected: false,
+    isIndoor: false,
+  }));
 }

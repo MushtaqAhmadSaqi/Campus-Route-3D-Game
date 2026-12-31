@@ -13,14 +13,14 @@ A 3D interactive web game of **COMSATS University Islamabad** (Park Road, `33.65
 | **Phase 4** | $0 serverless WebRTC multiplayer via Trystero (room codes, `?room=` invite links, synced players/bikes, earliest-peer host election + migration, opt-in `PositionalAudio` voice chat behind swappable `INetworkAdapter`), host-controlled Bike Grand Prix (10 OSM checkpoints) & Campus Hide & Seek (solo practice bots + MP auto-tag), procedural Web Audio SFX | Complete |
 | **Phase 5** | Cached procedural Canvas textures (brick/window facades with Dusk glow, lane-marked asphalt, paved walkways, grass, parapet rims), custom `.glb` landmark registry, mobile touch controls (thumbstick, drag-look, action buttons), Campus Scavenger Hunt (4th mini-game with 10 outdoor/indoor collectibles & sonar ping), 4 friendly NPCs with A* route dialogue, Settings modal (graphics quality, sensitivity, audio mute, touch mode, respawn) | Complete |
 | **Visual Overhaul** | Strict OSM `amenity=university` boundary clipping (77 vertices, 79 buildings, 0 outside), brick & wrought-iron campus perimeter wall, rolling Islamabad valley + Margalla Hills northern silhouette, real OSM Gate 1 Main Gate landmark & spawn, stitched Esri World Imagery zoom-18 satellite ground (`public/textures/comsats-satellite.jpg`), COMSATS sandstone/terracotta PBR suites, recessed reflective glass windows, rooftop HVAC/water tanks/solar arrays, Mosque dome & minarets, multi-layered Islamabad trees, zero-network `<Environment>` IBL + texel-snapped `2048px` `PCFSoftShadowMap`, satellite-backed 2D map | Complete |
+| **3D GLB Integration** | Replaced flat procedural outdoor world with real-world `public/models/comsats_campus.glb` (22.44m SRTM sloped terrain, 82 buildings, Mosque, Main Gate, perimeter wall, 676 trees) split into Rapier trimesh colliders & non-collider visuals, exact `src/data/campus_metadata.json` Main Gate spawn (`yaw_rad`), calibrated equirectangular projection, `terrainHeight.ts` vertical raycaster snapping portals/NPCs/bike/lamps/routes/mini-games onto sloped terrain | Complete |
 
 ## World Coordinate System
 
 - **Right-handed Y-up**, metric scale: `1 unit = 1 meter`.
-- **Origin `(0, 0, 0)`** anchored at COMSATS Islamabad (`lat: 33.6518, lon: 73.1566`).
-- **`+X`** points East, **`-Z`** points North, **`+Y`** points Up.
-- Projection helper: `latLonToWorldMeters(lat, lon)` in `src/world/osmProjection.ts`.
-- Default indoor floor height: `3.0m` per level (`level 0` at `y = 0`).
+- **Origin `(0, 0, 0)`** anchored at COMSATS campus boundary centroid (`lat: 33.6498708, lon: 73.1559487`, `mean ASL: 493.13m`).
+- **`+X`** points East, **`-Z`** points North, **`+Y`** points Up (`-7.1m .. +15.8m` SRTM sloped terrain).
+- Projection helper: `latLonToWorldMeters(lat, lon)` calibrated to `comsats_campus.glb` (`110915.408 m/°lat`, `92762.413 m/°lon`) in `src/world/osmProjection.ts`.
 - Portal interior pocket: isolated at `y = -80m` so the outdoor campus remains mounted with zero reload jank.
 
 ## Performance Contract (Refs vs. Zustand)
@@ -41,43 +41,41 @@ Campus-Route-3D-Game/
 │   ├── textures/
 │   │   └── comsats-satellite.jpg    # Stitched zoom-18 satellite mosaic (1280×2048 px)
 │   └── models/
+│       ├── comsats_campus.glb       # Real-world 3D COMSATS campus GLB (SRTM terrain, 82 buildings, 676 trees)
 │       └── README.md                # Placement & export specs for player.glb / bike.glb / landmarks
 └── src/
-    ├── App.tsx                      # R3F <Canvas shadows="soft">, ACES 1.05, <Physics>, world/player, <HUD />
+    ├── App.tsx                      # R3F <Canvas shadows>, ACES 1.05, Main Gate metadata spawn, <Physics>
     ├── vite-env.d.ts                # Vite client & virtual:campus-models module declarations
     ├── index.css                    # Tailwind v4 import + full-viewport no-scroll canvas styles
     ├── data/
     │   ├── README.md                # Documentation for cached OSM dataset
-    │   ├── campusBounds.json        # Exact Web Mercator & metric bounds of comsats-satellite.jpg
-    │   ├── campusConfig.ts          # GPS origin, player physics constants, Time-of-Day & quality presets
-    │   ├── campusNpcs.ts            # Friendly campus NPC positions, tips & A* route suggestions
+    │   ├── campusBounds.json        # Geographic bounds of comsats-satellite.jpg (projected dynamically)
+    │   ├── campusConfig.ts          # Centroid origin, player/bike physics, Time-of-Day & quality presets
+    │   ├── campusMetadata.ts        # Strongly typed wrapper around campus_metadata.json
+    │   ├── campus_metadata.json     # Real Main Gate spawn/yaw/look_at, SRTM elevation & 82 building coords
+    │   ├── campusNpcs.ts            # Friendly campus NPC positions synced to campus_metadata.json
     │   ├── customLandmarks.ts       # Optional custom .glb landmark drop-in registry
     │   ├── osmTypes.ts              # TypeScript schema for comsats-osm.json (incl. boundary & gates)
-    │   └── comsats-osm.json         # Cached campus-only COMSATS Islamabad OSM outdoor + indoor data
+    │   └── comsats-osm.json         # Cached campus-only COMSATS Islamabad OSM road/polygon dataset
     ├── stores/
     │   └── useGameStore.ts          # Global Zustand store (camera, player, time, interiors, bike, UI, MP, settings)
     ├── world/
-    │   ├── osmProjection.ts         # lat/lon -> (x, z) meters, polygon & height helpers
-    │   ├── indoorGeometry.ts        # Interval-sweep hollow walls, slabs, stair ramps, furniture planner
-    │   ├── ProceduralTextures.ts    # Cached 512px PBR suites (sandstone, brick, roof) & Main Gate frieze sign
-    │   ├── SurroundingTerrain.tsx   # Rolling Islamabad valley + northern Margalla Hills silhouette
-    │   ├── CampusWorld.tsx          # Orchestrates terrain, satellite ground, wall, Main Gate, buildings, NPCs
-    │   ├── CampusGround.tsx         # Polygon-masked Esri satellite projection + subtle 3D road curbs
-    │   ├── CampusBoundaryWall.tsx   # Brick & wrought-iron perimeter wall with Gate 1–3 & road cutouts
-    │   ├── MainGateLandmark.tsx     # Monumental COMSATS Main Gate arch, piers, cabins & boom barriers
-    │   ├── OutdoorBuildings.tsx     # PBR buildings, parapets, gabled roofs, reflective glass, rooftops, Mosque
+    │   ├── osmProjection.ts         # Calibrated lat/lon -> (x, z) meters, polygon & height helpers
+    │   ├── terrainHeight.ts         # Raycaster elevation sampler targeting terrain_satellite + React ready hook
+    │   ├── CampusGlbWorld.tsx       # Primary GLB world loader (trimesh colliders vs decorative visual split)
+    │   ├── CampusPortals.tsx        # Doorway E portals for named buildings snapped to sloped terrain
+    │   ├── SurroundingTerrain.tsx   # Rolling Islamabad valley below GLB skirt + northern Margalla Hills
+    │   ├── CampusWorld.tsx          # Orchestrates GLB world, horizon, portals, NPCs, lamps, bike & mini-games
     │   ├── CustomLandmarks.tsx      # Auto-mounted custom .glb landmarks from AVAILABLE_MODEL_FILES
-    │   ├── OsmIndoorBuilder.tsx     # Walk-in OSM indoor buildings with metric sandstone PBR & windows
-    │   ├── InstancedProps.tsx       # Quality-scaled multi-layered Islamabad shade & pine/cypress trees
-    │   ├── CampusNPCs.tsx           # 4 stylized idle campus NPCs near major landmarks
-    │   ├── LandmarkLabels.tsx       # Toggleable matte architectural 3D landmark labels (L)
-    │   ├── LightingSystem.tsx       # Sky, zero-network <Environment> IBL, texel-snapped 2048px soft shadows
-    │   ├── DuskAmbience.tsx         # Lightweight architectural streetlamps clipped inside campus
+    │   ├── CampusNPCs.tsx           # 4 stylized idle campus NPCs snapped to sloped terrain
+    │   ├── LandmarkLabels.tsx       # Toggleable matte landmark pills from campus_metadata.json (L)
+    │   ├── LightingSystem.tsx       # Sky, procedural <Environment> IBL, Y-tracking 2048px soft shadows
+    │   ├── DuskAmbience.tsx         # Lightweight architectural streetlamps snapped to sloped roads
     │   ├── BikeModel.tsx            # Procedural campus bicycle + optional zero-404 bike.glb upgrade
-    │   ├── BikeController.tsx       # Bike summon (R), mount/dismount (E), arcade physics & wheel spin
-    │   ├── Pathfinding.ts           # OSM road graph (8m endpoint stitch) + binary-heap A* router & POIs
-    │   ├── NavRoute3D.tsx           # Architectural teal route ribbon, chevrons, gold beacon & arrival toast
-    │   ├── InteriorManager.tsx      # Closest-interactable [E] prompts for bike, portals, elevators & NPCs
+    │   ├── BikeController.tsx       # Sloped bike summon (R), mount/dismount (E), arcade physics & wheel spin
+    │   ├── Pathfinding.ts           # OSM road graph + binary-heap A* router & metadata-synced POIs
+    │   ├── NavRoute3D.tsx           # Slope-following teal route ribbon, chevrons, gold beacon & arrival toast
+    │   ├── InteriorManager.tsx      # Closest-interactable [E] prompts for bike, portals, NPCs & sloped exits
     │   └── PortalInteriorScene.tsx  # Furnished pocket interiors (CS lab, lecture hall, library, cafe, mosque)
     ├── audio/
     │   └── SoundEngine.ts           # Procedural Web Audio API SFX (beeps, chimes, ping, tag, fanfare)

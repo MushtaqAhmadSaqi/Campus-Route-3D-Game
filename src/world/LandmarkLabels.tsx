@@ -1,17 +1,7 @@
 import { useMemo } from 'react';
 import { Html } from '@react-three/drei';
-import type { CampusOsmData } from '../data/osmTypes';
+import { campusMetadata } from '../data/campusMetadata';
 import { useGameStore } from '../stores/useGameStore';
-import {
-  parseBuildingHeight,
-  polygonAreaXZ,
-  polygonCentroidXZ,
-  polygonToXZ,
-} from './osmProjection';
-
-interface LandmarkLabelsProps {
-  data: CampusOsmData;
-}
 
 const SKIP_LABEL_KEYWORDS = [
   'desk',
@@ -30,9 +20,13 @@ const SKIP_LABEL_KEYWORDS = [
   'ce computer',
   'medical center',
   'nano lab',
+  'horticulture',
+  'transport',
+  'dugout',
+  'sports office',
 ];
 
-export function LandmarkLabels({ data }: LandmarkLabelsProps) {
+export function LandmarkLabels() {
   const labelsVisible = useGameStore((s) => s.labelsVisible);
   const activeInterior = useGameStore((s) => s.activeInterior);
   const mapOpen = useGameStore((s) => s.mapOpen);
@@ -42,35 +36,31 @@ export function LandmarkLabels({ data }: LandmarkLabelsProps) {
 
   const landmarks = useMemo(() => {
     const seen = new Set<string>();
-    return data.buildings
+    return campusMetadata.buildings
       .filter((b) => {
         if (!b.name) return false;
         const lower = b.name.toLowerCase();
         if (SKIP_LABEL_KEYWORDS.some((k) => lower.includes(k))) return false;
         if (seen.has(lower)) return false;
-        const area = polygonAreaXZ(polygonToXZ(b.polygon));
         const isIconic =
+          b.is_mosque ||
           lower.includes('mosque') ||
           lower.includes('library') ||
           lower.includes('cafe') ||
           lower.includes('service center');
-        if (area < 220 && !isIconic) return false;
+        if (b.area_sqm < 200 && !isIconic) return false;
         seen.add(lower);
         return true;
       })
-      .map((b) => {
-        const centroid = polygonCentroidXZ(polygonToXZ(b.polygon));
-        const height = parseBuildingHeight(b);
-        return {
-          id: b.id,
-          name: b.name!,
-          x: centroid[0],
-          y: height + 4.5,
-          z: centroid[1],
-          isWalkIn: b.hasOsmIndoor,
-        };
-      });
-  }, [data]);
+      .map((b) => ({
+        id: b.osm_id,
+        name: b.name!,
+        x: b.position[0],
+        y: b.roof_y + 3.5,
+        z: b.position[2],
+        isMosque: b.is_mosque,
+      }));
+  }, []);
 
   if (
     !labelsVisible ||
@@ -97,7 +87,7 @@ export function LandmarkLabels({ data }: LandmarkLabelsProps) {
           <div className="flex items-center gap-1.5 whitespace-nowrap rounded-md border border-white/15 bg-slate-900/80 px-2 py-0.5 text-[10px] font-medium tracking-wide text-stone-100 shadow-sm backdrop-blur-sm">
             <span
               className={`h-1.5 w-1.5 rounded-full ${
-                lm.isWalkIn ? 'bg-teal-400' : 'bg-amber-300/90'
+                lm.isMosque ? 'bg-teal-400' : 'bg-amber-300/90'
               }`}
             />
             <span>{lm.name}</span>

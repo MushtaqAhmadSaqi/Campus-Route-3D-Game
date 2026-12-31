@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
@@ -10,6 +10,7 @@ import type { CampusOsmData } from '../data/osmTypes';
 import { multiplayerRig } from '../multiplayer/multiplayerRig';
 import { playerRigState } from '../player/playerRigState';
 import { useGameStore, type ScavengerItem } from '../stores/useGameStore';
+import { sampleGroundHeight, useTerrainReadyVersion } from '../world/terrainHeight';
 import { applyScavengerHuntStart } from './gameActions';
 
 interface ScavengerHuntProps {
@@ -19,22 +20,28 @@ interface ScavengerHuntProps {
 const COLLECT_RADIUS_M = 2.6;
 const PING_RADIUS_M = 14.0;
 
-function CollectibleMesh({ item }: { item: ScavengerItem }) {
+function CollectibleMesh({
+  item,
+  groundY,
+}: {
+  item: ScavengerItem;
+  groundY: number;
+}) {
   const meshRef = useRef<THREE.Group>(null);
+  const floatBaseY = groundY + 1.05;
 
   useFrame((state) => {
     const g = meshRef.current;
     if (!g) return;
     const t = state.clock.elapsedTime;
     g.rotation.y = t * 1.9;
-    g.position.y = item.position[1] + Math.sin(t * 2.8 + item.position[0]) * 0.22;
+    g.position.y = floatBaseY + Math.sin(t * 2.8 + item.position[0]) * 0.22;
   });
 
   if (item.collected) return null;
 
   return (
-    <group position={[item.position[0], 0, item.position[2]]}>
-      {/* Soft glowing shimmer beam */}
+    <group position={[item.position[0], groundY, item.position[2]]}>
       <mesh position={[0, 4.5, 0]}>
         <cylinderGeometry args={[0.14, 0.34, 9, 8, 1, true]} />
         <meshBasicMaterial
@@ -45,7 +52,7 @@ function CollectibleMesh({ item }: { item: ScavengerItem }) {
           depthWrite={false}
         />
       </mesh>
-      <mesh position={[0, 0.14, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh position={[0, 0.16, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[0.6, 0.95, 20]} />
         <meshBasicMaterial
           color={item.kind === 'badge' ? '#fde047' : '#fdba74'}
@@ -56,7 +63,7 @@ function CollectibleMesh({ item }: { item: ScavengerItem }) {
         />
       </mesh>
 
-      <group ref={meshRef} position={[0, item.position[1], 0]}>
+      <group ref={meshRef} position={[0, 1.05, 0]}>
         {item.kind === 'badge' ? (
           <>
             <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
@@ -103,8 +110,16 @@ function CollectibleMesh({ item }: { item: ScavengerItem }) {
 export function ScavengerHunt(_props: ScavengerHuntProps) {
   const activeMiniGame = useGameStore((s) => s.activeMiniGame);
   const items = useGameStore((s) => s.scavengerHunt.items);
+  const terrainVersion = useTerrainReadyVersion();
   const lastPingRef = useRef(0);
   const lastElapsedSyncRef = useRef(0);
+
+  const groundHeights = useMemo(() => {
+    void terrainVersion;
+    return items.map((item) =>
+      sampleGroundHeight(item.position[0], item.position[2], item.position[1] - 1.05)
+    );
+  }, [items, terrainVersion]);
 
   const collectItem = (itemId: string, collectorLabel: string) => {
     const store = useGameStore.getState();
@@ -176,9 +191,11 @@ export function ScavengerHunt(_props: ScavengerHuntProps) {
 
     for (const item of hunt.items) {
       if (item.collected) continue;
+      const itemY =
+        sampleGroundHeight(item.position[0], item.position[2], item.position[1] - 1.05) + 1.05;
       const dist = Math.hypot(
         p.x - item.position[0],
-        p.y + 0.9 - item.position[1],
+        p.y + 0.9 - itemY,
         p.z - item.position[2]
       );
       if (dist < nearestDist) nearestDist = dist;
@@ -196,7 +213,6 @@ export function ScavengerHunt(_props: ScavengerHuntProps) {
       }
     }
 
-    // Subtle proximity sonar ping when approaching an uncollected item
     if (nearestDist <= PING_RADIUS_M) {
       const closeness = 1 - nearestDist / PING_RADIUS_M;
       const interval = THREE.MathUtils.lerp(1.4, 0.32, closeness);
@@ -211,8 +227,8 @@ export function ScavengerHunt(_props: ScavengerHuntProps) {
 
   return (
     <group name="scavenger-hunt">
-      {items.map((item) => (
-        <CollectibleMesh key={item.id} item={item} />
+      {items.map((item, i) => (
+        <CollectibleMesh key={item.id} item={item} groundY={groundHeights[i]} />
       ))}
     </group>
   );

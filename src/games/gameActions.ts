@@ -1,7 +1,9 @@
+import { campusMetadata } from '../data/campusMetadata';
 import type { CampusOsmData } from '../data/osmTypes';
 import { multiplayerRig } from '../multiplayer/multiplayerRig';
 import { playerRigState } from '../player/playerRigState';
 import { useGameStore, type ScavengerItem } from '../stores/useGameStore';
+import { sampleGroundHeight } from '../world/terrainHeight';
 import { buildBikeRaceCheckpoints, buildScavengerItems, buildSoloHideBots } from './raceCourse';
 
 function isAllowedToControlMode(): boolean {
@@ -79,17 +81,18 @@ export function applyBikeRaceStart(
     const [sx, sz] = checkpoints[0];
     const [nx, nz] = checkpoints[1];
     const headingYaw = Math.atan2(nx - sx, nz - sz);
+    const groundY = sampleGroundHeight(sx, sz, campusMetadata.main_gate.position[1]);
 
     playerRigState.bike.spawned = true;
     playerRigState.bike.mounted = true;
     playerRigState.bike.speed = 0;
     playerRigState.bike.steerAngle = 0;
     playerRigState.bike.leanAngle = 0;
-    playerRigState.bike.position.set(sx, 0, sz);
+    playerRigState.bike.position.set(sx, groundY, sz);
     playerRigState.bike.yaw = headingYaw;
 
     playerRigState.pendingTeleport = {
-      position: [sx, 1.0, sz],
+      position: [sx, groundY + 1.15, sz],
       yaw: headingYaw + Math.PI,
     };
     playerRigState.cameraSnapNeeded = true;
@@ -98,7 +101,7 @@ export function applyBikeRaceStart(
     store.setBikeState({
       spawned: true,
       mounted: true,
-      position: [sx, 0, sz],
+      position: [sx, groundY, sz],
       yaw: headingYaw,
       speedKmh: 0,
     });

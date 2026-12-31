@@ -4,18 +4,39 @@ import * as THREE from 'three';
 import { playerRigState } from '../player/playerRigState';
 import { useGameStore } from '../stores/useGameStore';
 import { computeRemainingRouteDistance } from './Pathfinding';
+import { sampleGroundHeight, useTerrainReadyVersion } from './terrainHeight';
 
-const RIBBON_Y = 0.14;
-const RIBBON_HALF_W = 0.34;
+const RIBBON_Y_OFFSET = 0.24;
+const RIBBON_HALF_W = 0.36;
 const CHEVRON_SPACING = 6.5;
+const MAX_SEG_LEN = 6.0;
 
-function buildRibbonGeometry(waypoints: [number, number][]): THREE.BufferGeometry | null {
-  if (waypoints.length < 2) return null;
-  const verts: number[] = [];
-
+function densifyWaypoints(waypoints: [number, number][]): [number, number, number][] {
+  const out: [number, number, number][] = [];
   for (let i = 0; i < waypoints.length - 1; i++) {
     const [ax, az] = waypoints[i];
     const [bx, bz] = waypoints[i + 1];
+    const dist = Math.hypot(bx - ax, bz - az);
+    const steps = Math.max(1, Math.ceil(dist / MAX_SEG_LEN));
+    for (let s = 0; s < steps; s++) {
+      const t = s / steps;
+      const x = ax + (bx - ax) * t;
+      const z = az + (bz - az) * t;
+      out.push([x, sampleGroundHeight(x, z, 0) + RIBBON_Y_OFFSET, z]);
+    }
+  }
+  const last = waypoints[waypoints.length - 1];
+  out.push([last[0], sampleGroundHeight(last[0], last[1], 0) + RIBBON_Y_OFFSET, last[1]]);
+  return out;
+}
+
+function buildRibbonGeometry(pts3: [number, number, number][]): THREE.BufferGeometry | null {
+  if (pts3.length < 2) return null;
+  const verts: number[] = [];
+
+  for (let i = 0; i < pts3.length - 1; i++) {
+    const [ax, ay, az] = pts3[i];
+    const [bx, by, bz] = pts3[i + 1];
     const dx = bx - ax;
     const dz = bz - az;
     const len = Math.hypot(dx, dz);
@@ -24,12 +45,12 @@ function buildRibbonGeometry(waypoints: [number, number][]): THREE.BufferGeometr
     const nz = (dx / len) * RIBBON_HALF_W;
 
     verts.push(
-      ax + nx, RIBBON_Y, az + nz,
-      bx + nx, RIBBON_Y, bz + nz,
-      bx - nx, RIBBON_Y, bz - nz,
-      ax + nx, RIBBON_Y, az + nz,
-      bx - nx, RIBBON_Y, bz - nz,
-      ax - nx, RIBBON_Y, az - nz
+      ax + nx, ay, az + nz,
+      bx + nx, by, bz + nz,
+      bx - nx, by, bz - nz,
+      ax + nx, ay, az + nz,
+      bx - nx, by, bz - nz,
+      ax - nx, ay, az - nz
     );
   }
 
@@ -56,8 +77,10 @@ function buildChevronGeometry(): THREE.BufferGeometry {
 
 interface SegmentInfo {
   ax: number;
+  ay: number;
   az: number;
   ux: number;
+  uy: number;
   uz: number;
   len: number;
   startDist: number;
@@ -66,6 +89,7 @@ interface SegmentInfo {
 
 export function NavRoute3D() {
   const navRoute = useGameStore((s) => s.navRoute);
+  const terrainVersion = useTerrainReadyVersion();
   const beaconRingRef = useRef<THREE.Mesh>(null);
   const beaconDiamondRef = useRef<THREE.Mesh>(null);
   const chevronsRef = useRef<THREE.InstancedMesh>(null);
@@ -78,23 +102,34 @@ export function NavRoute3D() {
     };
   }, [chevronGeo]);
 
-  const { ribbonGeo, segments, totalLen, chevronCount } = useMemo(() => {
+  const { ribbonGeo, segments, totalLen, chevronCount, destY } = useMemo(() => {
+    void terrainVersion;
     if (!navRoute || navRoute.waypoints.length < 2) {
-      return { ribbonGeo: null, segments: [] as SegmentInfo[], totalLen: 0, chevronCount: 0 };
+      return {
+        ribbonGeo: null,
+        segments: [] as SegmentInfo[],
+        totalLen: 0,
+        chevronCount: 0,
+        destY: 0,
+      };
     }
+    const pts3 = densifyWaypoints(navRoute.waypoints);
     const segs: SegmentInfo[] = [];
     let dist = 0;
-    for (let i = 0; i < navRoute.waypoints.length - 1; i++) {
-      const [ax, az] = navRoute.waypoints[i];
-      const [bx, bz] = navRoute.waypoints[i + 1];
+    for (let i = 0; i < pts3.length - 1; i++) {
+      const [ax, ay, az] = pts3[i];
+      const [bx, by, bz] = pts3[i + 1];
       const dx = bx - ax;
+      const dy = by - ay;
       const dz = bz - az;
       const len = Math.hypot(dx, dz);
       if (len < 0.05) continue;
       segs.push({
         ax,
+        ay,
         az,
         ux: dx / len,
+        uy: dy / len,
         uz: dz / len,
         len,
         startDist: dist,
@@ -102,13 +137,15 @@ export function NavRoute3D() {
       });
       dist += len;
     }
+    const [dx, dz] = navRoute.destination.position;
     return {
-      ribbonGeo: buildRibbonGeometry(navRoute.waypoints),
+      ribbonGeo: buildRibbonGeometry(pts3),
       segments: segs,
       totalLen: dist,
-      chevronCount: Math.min(120, Math.max(1, Math.floor(dist / CHEVRON_SPACING))),
+      chevronCount: Math.min(140, Math.max(1, Math.floor(dist / CHEVRON_SPACING))),
+      destY: sampleGroundHeight(dx, dz, 0),
     };
-  }, [navRoute]);
+  }, [navRoute, terrainVersion]);
 
   useEffect(() => {
     return () => {
@@ -126,7 +163,6 @@ export function NavRoute3D() {
     const [destX, destZ] = route.destination.position;
     const directDist = Math.hypot(destX - p.x, destZ - p.z);
 
-    // Auto-clear with arrival toast when within 8m outdoors
     if (directDist <= 8.0 && !store.activeInterior) {
       const destName = route.destination.name;
       store.clearNavRoute();
@@ -137,14 +173,13 @@ export function NavRoute3D() {
     const remaining = computeRemainingRouteDistance([p.x, p.z], route.waypoints);
     store.updateNavRemainingDistance(remaining);
 
-    // Animate glowing ground chevrons flowing toward destination
     if (chevronsRef.current && segments.length > 0 && totalLen > 1) {
       const flowOffset = (t * 4.5) % CHEVRON_SPACING;
       let segIdx = 0;
       for (let i = 0; i < chevronCount; i++) {
         const d = i * CHEVRON_SPACING + flowOffset;
         if (d > totalLen) {
-          dummyObj.position.set(0, -50, 0);
+          dummyObj.position.set(0, -100, 0);
           dummyObj.scale.set(0, 0, 0);
           dummyObj.updateMatrix();
           chevronsRef.current.setMatrixAt(i, dummyObj.matrix);
@@ -155,7 +190,11 @@ export function NavRoute3D() {
         }
         const seg = segments[segIdx];
         const local = Math.max(0, Math.min(seg.len, d - seg.startDist));
-        dummyObj.position.set(seg.ax + seg.ux * local, RIBBON_Y + 0.05, seg.az + seg.uz * local);
+        dummyObj.position.set(
+          seg.ax + seg.ux * local,
+          seg.ay + seg.uy * local + 0.08,
+          seg.az + seg.uz * local
+        );
         dummyObj.rotation.set(0, seg.yaw, 0);
         dummyObj.scale.set(1, 1, 1);
         dummyObj.updateMatrix();
@@ -164,13 +203,12 @@ export function NavRoute3D() {
       chevronsRef.current.instanceMatrix.needsUpdate = true;
     }
 
-    // Pulse beacon ring and bob diamond marker
     if (beaconRingRef.current) {
       const s = 1 + Math.sin(t * 3.5) * 0.18;
       beaconRingRef.current.scale.set(s, s, 1);
     }
     if (beaconDiamondRef.current) {
-      beaconDiamondRef.current.position.y = 4.6 + Math.sin(t * 2.8) * 0.45;
+      beaconDiamondRef.current.position.y = 4.4 + Math.sin(t * 2.8) * 0.45;
       beaconDiamondRef.current.rotation.y = t * 1.6;
     }
   });
@@ -180,7 +218,6 @@ export function NavRoute3D() {
 
   return (
     <group name="nav-route-3d">
-      {/* Clean architectural teal ground ribbon */}
       <mesh geometry={ribbonGeo}>
         <meshBasicMaterial
           color="#0f766e"
@@ -194,7 +231,6 @@ export function NavRoute3D() {
         />
       </mesh>
 
-      {/* Flowing directional chevrons */}
       {chevronCount > 0 && (
         <instancedMesh
           ref={chevronsRef}
@@ -204,15 +240,14 @@ export function NavRoute3D() {
           <meshBasicMaterial
             color="#f5eedc"
             transparent
-            opacity={0.85}
+            opacity={0.88}
             side={THREE.DoubleSide}
             depthWrite={false}
           />
         </instancedMesh>
       )}
 
-      {/* Subtle architectural destination marker */}
-      <group position={[destX, 0, destZ]}>
+      <group position={[destX, destY, destZ]}>
         <mesh position={[0, 12, 0]}>
           <cylinderGeometry args={[0.18, 0.42, 24, 12, 1, true]} />
           <meshBasicMaterial
@@ -223,7 +258,7 @@ export function NavRoute3D() {
             depthWrite={false}
           />
         </mesh>
-        <mesh ref={beaconRingRef} position={[0, 0.16, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <mesh ref={beaconRingRef} position={[0, 0.18, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[1.45, 1.95, 28]} />
           <meshBasicMaterial
             color="#d97706"

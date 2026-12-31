@@ -3,6 +3,7 @@ import { Canvas } from '@react-three/fiber';
 import { Physics } from '@react-three/rapier';
 import * as THREE from 'three';
 import { QUALITY_PRESETS } from './data/campusConfig';
+import { campusMetadata } from './data/campusMetadata';
 import rawCampusData from './data/comsats-osm.json';
 import type { CampusOsmData } from './data/osmTypes';
 import { CameraRig } from './player/CameraRig';
@@ -16,7 +17,6 @@ import { NpcDialogueModal } from './ui/NpcDialogueModal';
 import { SettingsModal } from './ui/SettingsModal';
 import { CampusWorld } from './world/CampusWorld';
 import { LightingSystem } from './world/LightingSystem';
-import { latLonToWorldMeters } from './world/osmProjection';
 
 const campusData = rawCampusData as unknown as CampusOsmData;
 
@@ -24,14 +24,16 @@ export function App() {
   const graphicsQuality = useGameStore((s) => s.graphicsQuality);
   const preset = QUALITY_PRESETS[graphicsQuality];
 
+  // Exact COMSATS Main Gate (Gate 1) spawn & inward heading from campus_metadata.json
   const spawn = useMemo(() => {
-    const [x, z] = latLonToWorldMeters(
-      campusData.spawnPoint.lat,
-      campusData.spawnPoint.lon
-    );
+    const mg = campusMetadata.main_gate;
     return {
-      position: [x, 1.35, z] as [number, number, number],
-      yaw: campusData.spawnPoint.yaw ?? 0,
+      position: [mg.position[0], mg.position[1] + 1.15, mg.position[2]] as [
+        number,
+        number,
+        number,
+      ],
+      yaw: mg.yaw_rad,
     };
   }, []);
 
@@ -43,8 +45,12 @@ export function App() {
         camera={{
           fov: 55,
           near: 0.15,
-          far: 2400,
-          position: [spawn.position[0], 4, spawn.position[2] + 6],
+          far: 2500,
+          position: [
+            spawn.position[0] + Math.sin(spawn.yaw) * 5,
+            spawn.position[1] + 2.2,
+            spawn.position[2] + Math.cos(spawn.yaw) * 5,
+          ],
         }}
         gl={{
           antialias: true,

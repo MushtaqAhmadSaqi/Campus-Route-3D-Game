@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import {
   playCountdownBeep,
@@ -10,6 +10,7 @@ import { multiplayerRig } from '../multiplayer/multiplayerRig';
 import { playerRigState } from '../player/playerRigState';
 import { StylizedAvatarMesh } from '../player/StylizedAvatarMesh';
 import { useGameStore, type BotHider } from '../stores/useGameStore';
+import { sampleGroundHeight, useTerrainReadyVersion } from '../world/terrainHeight';
 import { applyHideAndSeekStart, hnsTimers } from './gameActions';
 
 interface HideAndSeekProps {
@@ -18,7 +19,7 @@ interface HideAndSeekProps {
 
 const TAG_DISTANCE_M = 2.5;
 
-function BotHiderMesh({ bot }: { bot: BotHider }) {
+function BotHiderMesh({ bot, y }: { bot: BotHider; y: number }) {
   const getPose = useCallback(
     () => ({
       anim: 'idle' as const,
@@ -32,7 +33,7 @@ function BotHiderMesh({ bot }: { bot: BotHider }) {
   if (bot.tagged) return null;
 
   return (
-    <group position={bot.position} rotation={[0, bot.yaw, 0]}>
+    <group position={[bot.position[0], y, bot.position[2]]} rotation={[0, bot.yaw, 0]}>
       {/* Intentionally NO floating name tag during Hide & Seek */}
       <StylizedAvatarMesh accentColor={bot.avatarColor} getPose={getPose} />
     </group>
@@ -42,6 +43,7 @@ function BotHiderMesh({ bot }: { bot: BotHider }) {
 export function HideAndSeek(_props: HideAndSeekProps) {
   const activeMiniGame = useGameStore((s) => s.activeMiniGame);
   const hideAndSeek = useGameStore((s) => s.hideAndSeek);
+  const terrainVersion = useTerrainReadyVersion();
   const lastSecRef = useRef(-1);
 
   const handleTagTarget = useCallback((targetId: string, labelName: string) => {
@@ -216,9 +218,10 @@ export function HideAndSeek(_props: HideAndSeekProps) {
     // Check solo practice bot hiders
     for (const bot of hns.botHiders) {
       if (bot.tagged) continue;
+      const botY = sampleGroundHeight(bot.position[0], bot.position[2], bot.position[1]);
       const dist = Math.hypot(
         p.x - bot.position[0],
-        p.y - bot.position[1],
+        p.y - (botY + 0.9),
         p.z - bot.position[2]
       );
       if (dist <= TAG_DISTANCE_M) {
@@ -228,14 +231,24 @@ export function HideAndSeek(_props: HideAndSeekProps) {
     }
   });
 
+  const botHeights = useMemo(
+    () =>
+      hideAndSeek.botHiders.map((bot) =>
+        terrainVersion >= 0
+          ? sampleGroundHeight(bot.position[0], bot.position[2], bot.position[1])
+          : bot.position[1]
+      ),
+    [hideAndSeek.botHiders, terrainVersion]
+  );
+
   if (activeMiniGame !== 'hide-and-seek' || hideAndSeek.botHiders.length === 0) {
     return null;
   }
 
   return (
     <group name="hide-and-seek-bots">
-      {hideAndSeek.botHiders.map((bot) => (
-        <BotHiderMesh key={bot.id} bot={bot} />
+      {hideAndSeek.botHiders.map((bot, i) => (
+        <BotHiderMesh key={bot.id} bot={bot} y={botHeights[i]} />
       ))}
     </group>
   );

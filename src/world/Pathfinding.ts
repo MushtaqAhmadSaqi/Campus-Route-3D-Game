@@ -1,3 +1,4 @@
+import { campusMetadata, numericOsmId } from '../data/campusMetadata';
 import type { CampusOsmData } from '../data/osmTypes';
 import type { NavigationDestination } from '../stores/useGameStore';
 import {
@@ -352,31 +353,44 @@ export function buildCampusPois(data: CampusOsmData): NavigationDestination[] {
   const pois: NavigationDestination[] = [];
   const seen = new Set<string>();
 
-  for (const b of data.buildings) {
-    if (!b.name) continue;
-    const lower = b.name.toLowerCase().trim();
+  // COMSATS Main Gate (Gate 1) from campus_metadata.json
+  pois.push({
+    id: 'main-gate',
+    name: 'COMSATS Main Gate (Gate 1)',
+    category: 'amenity',
+    subtitle: 'Main Entrance',
+    position: [
+      campusMetadata.main_gate.position[0],
+      campusMetadata.main_gate.position[2],
+    ],
+  });
+  seen.add('a:comsats main gate (gate 1)');
+
+  const osmById = new Map(data.buildings.map((b) => [b.id, b]));
+  for (const mb of campusMetadata.buildings) {
+    if (!mb.name) continue;
+    const lower = mb.name.toLowerCase().trim();
     if (SKIP_POI_WORDS.some((k) => lower.includes(k))) continue;
     if (seen.has(`b:${lower}`)) continue;
     seen.add(`b:${lower}`);
 
-    const poly = polygonToXZ(b.polygon);
-    if (poly.length < 3) continue;
-    const targetXZ = b.entrancePoint
-      ? latLonToWorldMeters(b.entrancePoint[0], b.entrancePoint[1])
-      : polygonCentroidXZ(poly);
+    const nid = numericOsmId(mb.osm_id);
+    const osmB = nid !== null ? osmById.get(nid) : undefined;
+    const targetXZ: XZ = osmB?.entrancePoint
+      ? latLonToWorldMeters(osmB.entrancePoint[0], osmB.entrancePoint[1])
+      : [mb.position[0], mb.position[2]];
 
     pois.push({
-      id: `building-${b.id}`,
-      name: b.name,
+      id: `building-${nid ?? mb.osm_id}`,
+      name: mb.name,
       category: 'building',
-      subtitle: b.hasOsmIndoor
-        ? 'Walk-in interior'
-        : b.buildingType !== 'yes'
-          ? b.buildingType
+      subtitle: mb.is_mosque
+        ? 'Campus Mosque'
+        : mb.building_type !== 'yes'
+          ? mb.building_type.replace(/_/g, ' ')
           : 'Campus building',
       position: targetXZ,
-      buildingId: b.id,
-      isWalkIn: b.hasOsmIndoor,
+      buildingId: nid ?? undefined,
     });
   }
 

@@ -137,10 +137,10 @@ export function LightingSystem() {
       const snapZ = Math.round(targetPos.z / worldPerTexel) * worldPerTexel;
       sunRef.current.position.set(
         snapX + sunOffsetRef.current.x,
-        sunOffsetRef.current.y,
+        targetPos.y + sunOffsetRef.current.y,
         snapZ + sunOffsetRef.current.z
       );
-      sunRef.current.target.position.set(snapX, 0, snapZ);
+      sunRef.current.target.position.set(snapX, targetPos.y, snapZ);
       sunRef.current.target.updateMatrixWorld();
       sunRef.current.color.copy(sunColorRef.current);
       sunRef.current.intensity = THREE.MathUtils.lerp(
@@ -217,7 +217,7 @@ export function LightingSystem() {
       />
 
       {/* Zero-network procedural IBL sky environment so reflective windows & metal catch sky light */}
-      <Environment resolution={256} frames={1} environmentIntensity={0.65}>
+      <Environment resolution={256} frames={1} environmentIntensity={0.72}>
         <Lightformer
           form="rect"
           intensity={1.5}

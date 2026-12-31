@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import campusBounds from '../data/campusBounds.json';
+import { campusMetadata, numericOsmId } from '../data/campusMetadata';
 import type { CampusOsmData } from '../data/osmTypes';
 import { playerRigState } from '../player/playerRigState';
 import {
@@ -26,7 +27,7 @@ type FilterTab = 'all' | Exclude<NavigationCategory, 'point'>;
 interface PreparedBuilding {
   id: number;
   name?: string;
-  hasOsmIndoor: boolean;
+  isMosque: boolean;
   poly: XZ[];
   centroid: XZ;
 }
@@ -50,7 +51,7 @@ export function CampusMap({ data }: CampusMapProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const satImgRef = useRef<HTMLImageElement | null>(null);
-  const viewRef = useRef({ cx: -40, cz: 200, zoom: 0.95 });
+  const viewRef = useRef({ cx: 0, cz: 0, zoom: 0.95 });
   const dragRef = useRef<{ active: boolean; moved: boolean; lastX: number; lastY: number }>({
     active: false,
     moved: false,
@@ -64,7 +65,26 @@ export function CampusMap({ data }: CampusMapProps) {
   const mapGeometry = useMemo(() => {
     const boundary = polygonToXZ(data.campusBoundary);
     const bounds = polygonBoundsXZ(boundary);
-    const mainGateXZ = latLonToWorldMeters(data.mainGate.center[0], data.mainGate.center[1]);
+    const mainGateXZ: XZ = [
+      campusMetadata.main_gate.position[0],
+      campusMetadata.main_gate.position[2],
+    ];
+    // Dynamically project satellite mosaic geographic edges into calibrated GLB XZ space
+    const satNW = latLonToWorldMeters(campusBounds.bounds.north, campusBounds.bounds.west);
+    const satSE = latLonToWorldMeters(campusBounds.bounds.south, campusBounds.bounds.east);
+    const satBounds = {
+      minX: satNW[0],
+      minZ: satNW[1],
+      maxX: satSE[0],
+      maxZ: satSE[1],
+    };
+
+    const metaById = new Map<number, (typeof campusMetadata.buildings)[number]>();
+    for (const mb of campusMetadata.buildings) {
+      const nid = numericOsmId(mb.osm_id);
+      if (nid !== null) metaById.set(nid, mb);
+    }
+
     const roads = data.roads
       .filter((r) => !r.isIndoor && r.highway !== 'ladder' && r.points.length >= 2)
       .map((r) => ({
@@ -73,20 +93,23 @@ export function CampusMap({ data }: CampusMapProps) {
         isSteps: Boolean(r.isSteps),
         pts: r.points.map(([lat, lon]) => latLonToWorldMeters(lat, lon)),
       }));
+
     const buildings: PreparedBuilding[] = data.buildings
       .filter((b) => !b.selfIndoorRoom)
       .map((b) => {
         const poly = polygonToXZ(b.polygon);
+        const mb = metaById.get(b.id);
         return {
           id: b.id,
-          name: b.name,
-          hasOsmIndoor: b.hasOsmIndoor,
+          name: mb?.name ?? b.name,
+          isMosque: Boolean(mb?.is_mosque),
           poly,
-          centroid: polygonCentroidXZ(poly),
+          centroid: mb ? ([mb.position[0], mb.position[2]] as XZ) : polygonCentroidXZ(poly),
         };
       })
       .filter((b) => b.poly.length >= 3);
-    return { boundary, bounds, mainGateXZ, roads, buildings };
+
+    return { boundary, bounds, mainGateXZ, satBounds, roads, buildings };
   }, [data]);
 
   const filteredPois = useMemo(() => {
@@ -148,7 +171,6 @@ export function CampusMap({ data }: CampusMapProps) {
     viewRef.current.zoom = Math.max(0.5, Math.min(5.2, viewRef.current.zoom * factor));
   };
 
-  // Load real Esri World Imagery satellite mosaic once for the map background
   useEffect(() => {
     const img = new Image();
     img.src = '/textures/comsats-satellite.jpg';
@@ -157,14 +179,12 @@ export function CampusMap({ data }: CampusMapProps) {
     };
   }, []);
 
-  // Fit strictly to COMSATS campus bounds when opening map
   useEffect(() => {
     if (!mapOpen) return;
     fitCampusToViewport();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapOpen]);
 
-  // Live canvas rendering loop while map is open
   useEffect(() => {
     if (!mapOpen) return;
     let rafId = 0;
@@ -196,7 +216,6 @@ export function CampusMap({ data }: CampusMapProps) {
       const toSX = (wx: number) => cw * 0.5 + (wx - cx) * zoom;
       const toSY = (wz: number) => ch * 0.5 + (wz - cz) * zoom;
 
-      // Clean matte slate exterior outside COMSATS perimeter
       ctx.fillStyle = '#0d131a';
       ctx.fillRect(0, 0, cw, ch);
 
@@ -209,7 +228,6 @@ export function CampusMap({ data }: CampusMapProps) {
         ctx.closePath();
       };
 
-      // Real Esri World Imagery satellite mosaic clipped strictly to COMSATS boundary polygon
       ctx.save();
       traceBoundary();
       ctx.clip();
@@ -219,18 +237,16 @@ export function CampusMap({ data }: CampusMapProps) {
 
       const img = satImgRef.current;
       if (img && img.complete && img.naturalWidth > 0) {
-        const wb = campusBounds.worldBounds;
-        const sx = toSX(wb.minX);
-        const sy = toSY(wb.minZ);
-        const sw = (wb.maxX - wb.minX) * zoom;
-        const sh = (wb.maxZ - wb.minZ) * zoom;
+        const sb = mapGeometry.satBounds;
+        const sx = toSX(sb.minX);
+        const sy = toSY(sb.minZ);
+        const sw = (sb.maxX - sb.minX) * zoom;
+        const sh = (sb.maxZ - sb.minZ) * zoom;
         ctx.drawImage(img, sx, sy, sw, sh);
-        // Subtle darkening wash so building vectors & route lines stay crisp
-        ctx.fillStyle = 'rgba(10, 16, 22, 0.22)';
+        ctx.fillStyle = 'rgba(10, 16, 22, 0.2)';
         ctx.fillRect(sx, sy, sw, sh);
       }
 
-      // Roads & footways overlay
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       for (const road of mapGeometry.roads) {
@@ -249,7 +265,6 @@ export function CampusMap({ data }: CampusMapProps) {
         ctx.stroke();
       }
 
-      // Crisp architectural building footprint overlays
       const activeDest = useGameStore.getState().navRoute?.destination;
       for (const b of mapGeometry.buildings) {
         const isTarget = activeDest?.buildingId === b.id;
@@ -260,11 +275,11 @@ export function CampusMap({ data }: CampusMapProps) {
         });
         ctx.closePath();
         if (isTarget) {
-          ctx.fillStyle = 'rgba(217, 119, 6, 0.42)';
+          ctx.fillStyle = 'rgba(217, 119, 6, 0.45)';
           ctx.strokeStyle = '#fbbf24';
           ctx.lineWidth = 2.2;
-        } else if (b.hasOsmIndoor) {
-          ctx.fillStyle = 'rgba(15, 118, 110, 0.34)';
+        } else if (b.isMosque) {
+          ctx.fillStyle = 'rgba(15, 118, 110, 0.36)';
           ctx.strokeStyle = 'rgba(94, 234, 212, 0.9)';
           ctx.lineWidth = 1.4;
         } else {
@@ -278,13 +293,11 @@ export function CampusMap({ data }: CampusMapProps) {
 
       ctx.restore();
 
-      // Crisp COMSATS campus perimeter border
       traceBoundary();
       ctx.strokeStyle = 'rgba(212, 177, 95, 0.85)';
       ctx.lineWidth = 2.2;
       ctx.stroke();
 
-      // Active A* navigation route line
       const activeRoute = useGameStore.getState().navRoute;
       if (activeRoute && activeRoute.waypoints.length >= 2) {
         ctx.save();
@@ -304,7 +317,6 @@ export function CampusMap({ data }: CampusMapProps) {
         ctx.stroke();
         ctx.restore();
 
-        // Destination pin
         const [dx, dz] = activeRoute.destination.position;
         const psx = toSX(dx);
         const psy = toSY(dz);
@@ -321,7 +333,7 @@ export function CampusMap({ data }: CampusMapProps) {
         ctx.stroke();
       }
 
-      // COMSATS Main Gate badge
+      // Main Gate marker from campus_metadata.json
       const mgSX = toSX(mapGeometry.mainGateXZ[0]);
       const mgSY = toSY(mapGeometry.mainGateXZ[1]);
       ctx.fillStyle = 'rgba(20, 28, 38, 0.9)';
@@ -337,31 +349,29 @@ export function CampusMap({ data }: CampusMapProps) {
       ctx.textBaseline = 'middle';
       ctx.fillText(gLabel, mgSX, mgSY + 0.5);
 
-      // Landmark labels (decluttered by zoom)
-      if (zoom >= 0.8) {
+      // Landmark labels from campus_metadata.json
+      if (zoom >= 0.85) {
         ctx.font = '600 10px Inter, system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         const seenLabel = new Set<string>();
-        for (const b of mapGeometry.buildings) {
-          if (!b.name) continue;
-          const lower = b.name.toLowerCase();
+        for (const mb of campusMetadata.buildings) {
+          if (!mb.name || (mb.area_sqm < 260 && !mb.is_mosque && zoom < 1.35)) continue;
+          const lower = mb.name.toLowerCase();
           if (seenLabel.has(lower)) continue;
           seenLabel.add(lower);
-          const lx = toSX(b.centroid[0]);
-          const ly = toSY(b.centroid[1]);
+          const lx = toSX(mb.position[0]);
+          const ly = toSY(mb.position[2]);
           if (lx < -80 || lx > cw + 80 || ly < -20 || ly > ch + 20) continue;
-          if (!b.hasOsmIndoor && zoom < 1.2) continue;
-          const label = b.name.length > 22 ? `${b.name.slice(0, 20)}…` : b.name;
+          const label = mb.name.length > 22 ? `${mb.name.slice(0, 20)}…` : mb.name;
           ctx.fillStyle = 'rgba(13, 19, 26, 0.82)';
           const tw = ctx.measureText(label).width + 8;
           ctx.fillRect(lx - tw * 0.5, ly - 8, tw, 16);
-          ctx.fillStyle = b.hasOsmIndoor ? '#5eead4' : '#f5eedc';
+          ctx.fillStyle = mb.is_mosque ? '#5eead4' : '#f5eedc';
           ctx.fillText(label, lx, ly + 0.5);
         }
       }
 
-      // Parked bike pin
       const bike = playerRigState.bike;
       if (bike.spawned && !bike.mounted) {
         const bx = toSX(bike.position.x);
@@ -380,7 +390,6 @@ export function CampusMap({ data }: CampusMapProps) {
         ctx.fillText('B', bx, by + 0.5);
       }
 
-      // Live player arrow
       const px = toSX(playerRigState.position.x);
       const py = toSY(playerRigState.position.z);
       const heading = playerRigState.facingYaw;
@@ -460,10 +469,9 @@ export function CampusMap({ data }: CampusMapProps) {
         id: `building-${hitBuilding.id}`,
         name: hitBuilding.name,
         category: 'building',
-        subtitle: hitBuilding.hasOsmIndoor ? 'Walk-in interior' : 'Campus building',
+        subtitle: 'Campus building',
         position: [wx, wz],
         buildingId: hitBuilding.id,
-        isWalkIn: hitBuilding.hasOsmIndoor,
       });
       return;
     }
@@ -517,6 +525,8 @@ export function CampusMap({ data }: CampusMapProps) {
 
         <div className="space-y-2 border-b border-white/10 p-3">
           <input
+            id="campus-map-search"
+            name="campus-map-search"
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -596,13 +606,11 @@ export function CampusMap({ data }: CampusMapProps) {
                     </div>
                     <span
                       className={`h-2 w-2 shrink-0 rounded-full ${
-                        poi.isWalkIn
-                          ? 'bg-teal-400'
-                          : poi.category === 'amenity'
-                            ? 'bg-amber-400'
-                            : poi.category === 'area'
-                              ? 'bg-lime-400'
-                              : 'bg-stone-300'
+                        poi.category === 'amenity'
+                          ? 'bg-amber-400'
+                          : poi.category === 'area'
+                            ? 'bg-lime-400'
+                            : 'bg-teal-300'
                       }`}
                     />
                   </button>
@@ -614,13 +622,13 @@ export function CampusMap({ data }: CampusMapProps) {
 
         <div className="flex flex-wrap items-center gap-3 border-t border-white/10 px-3 py-2 text-[10px] text-slate-400">
           <span className="flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-teal-400" /> Walk-in
+            <span className="h-2 w-2 rounded-full bg-teal-300" /> Building
           </span>
           <span className="flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-amber-400" /> Gate / Pin
+            <span className="h-2 w-2 rounded-full bg-amber-400" /> Gate / Amenity
           </span>
           <span className="flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-stone-300" /> Building
+            <span className="h-2 w-2 rounded-full bg-lime-400" /> Grounds
           </span>
         </div>
       </aside>

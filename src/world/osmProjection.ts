@@ -3,9 +3,8 @@ import type { LatLon, OsmBuilding } from '../data/osmTypes';
 
 export type XZ = [number, number];
 
-const COS_ORIGIN_LAT = Math.cos((CAMPUS_ORIGIN.lat * Math.PI) / 180);
-const METERS_PER_DEG_LAT = 110574;
-const METERS_PER_DEG_LON = 111320 * COS_ORIGIN_LAT;
+const METERS_PER_DEG_LAT = 110915.408;
+const METERS_PER_DEG_LON = 92762.413;
 
 /**
  * Equirectangular local-tangent projection centered on COMSATS Islamabad.

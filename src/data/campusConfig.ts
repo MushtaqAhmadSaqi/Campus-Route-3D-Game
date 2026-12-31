@@ -8,8 +8,8 @@ export const TIME_OF_DAY_ORDER: TimeOfDay[] = [
 ];
 
 export const CAMPUS_ORIGIN = {
-  lat: 33.6518,
-  lon: 73.1566,
+  lat: 33.6498708,
+  lon: 73.1559487,
   radiusMeters: 650,
   name: 'COMSATS University Islamabad',
 } as const;
@@ -43,8 +43,8 @@ export const BIKE_CONFIG = {
   turnRate: 2.2,
   maxLeanAngle: 0.36,
   wheelRadius: 0.34,
-  summonDistance: 2.5,
-  interactDistance: 2.5,
+  summonDistance: 2.35,
+  interactDistance: 2.7,
   dismountSideOffset: 1.2,
 } as const;
 

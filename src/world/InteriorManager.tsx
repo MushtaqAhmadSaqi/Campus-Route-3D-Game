@@ -4,13 +4,14 @@ import { BIKE_CONFIG, PLAYER_CONFIG } from '../data/campusConfig';
 import { CAMPUS_NPCS, type CampusNpcSpec } from '../data/campusNpcs';
 import { playerRigState } from '../player/playerRigState';
 import { useGameStore, type InteractionPrompt } from '../stores/useGameStore';
+import type { PortalDoorSpec } from './CampusPortals';
 import type { ElevatorMarker } from './indoorGeometry';
-import type { PortalDoorSpec } from './OutdoorBuildings';
 import {
   PORTAL_EXIT_POS,
   PORTAL_SPAWN_POS,
   PortalInteriorScene,
 } from './PortalInteriorScene';
+import { sampleGroundHeight } from './terrainHeight';
 
 interface InteriorManagerProps {
   portals: PortalDoorSpec[];
@@ -27,7 +28,6 @@ export function InteriorManager({ portals, elevators }: InteriorManagerProps) {
   const transitioningRef = useRef(false);
   const triggerInteractRef = useRef<() => void>(() => {});
 
-  // Shared interaction executor (invoked by keyboard [E] or mobile Use [E] button)
   const executeInteract = async (prompt: InteractionPrompt | null) => {
     if (transitioningRef.current) return;
     const store = useGameStore.getState();
@@ -70,11 +70,10 @@ export function InteriorManager({ portals, elevators }: InteriorManagerProps) {
     if (prompt.kind === 'portal-enter') {
       const portal = prompt.payload as PortalDoorSpec;
       transitioningRef.current = true;
-      const returnPosition: [number, number, number] = [
-        portal.x + portal.normalX * 1.4,
-        1.15,
-        portal.z + portal.normalZ * 1.4,
-      ];
+      const rx = portal.x + portal.normalX * 1.4;
+      const rz = portal.z + portal.normalZ * 1.4;
+      const ry = sampleGroundHeight(rx, rz, portal.y);
+      const returnPosition: [number, number, number] = [rx, ry + 1.15, rz];
       const returnYaw = portal.yaw;
 
       store.setPortalFadeOpacity(1);
@@ -124,7 +123,6 @@ export function InteriorManager({ portals, elevators }: InteriorManagerProps) {
     };
   });
 
-  // Proximity detection + consume mobile touch Interact trigger in useFrame
   useFrame(() => {
     if (transitioningRef.current) return;
     const pos = playerRigState.position;
@@ -151,11 +149,10 @@ export function InteriorManager({ portals, elevators }: InteriorManagerProps) {
     } else {
       let bestDist = Infinity;
 
-      // Bike mount candidate
       const bike = playerRigState.bike;
       if (bike.spawned && !store.isIndoors) {
         const dBike = Math.hypot(pos.x - bike.position.x, pos.z - bike.position.z);
-        if (dBike < BIKE_CONFIG.interactDistance && Math.abs(pos.y - bike.position.y) < 1.8) {
+        if (dBike <= BIKE_CONFIG.interactDistance && Math.abs(pos.y - bike.position.y) < 2.0) {
           bestDist = dBike;
           nextPrompt = {
             kind: 'bike-mount',
@@ -165,21 +162,22 @@ export function InteriorManager({ portals, elevators }: InteriorManagerProps) {
         }
       }
 
-      // Friendly campus NPCs
       for (const npc of CAMPUS_NPCS) {
         const dNpc = Math.hypot(pos.x - npc.position[0], pos.z - npc.position[2]);
-        if (dNpc < 2.8 && dNpc < bestDist && Math.abs(pos.y - npc.position[1]) < 1.8) {
-          bestDist = dNpc;
-          nextPrompt = {
-            kind: 'npc-talk',
-            label: `Talk to ${npc.name}`,
-            detail: npc.role,
-            payload: npc,
-          };
+        if (dNpc < 3.0 && dNpc < bestDist) {
+          const npcY = sampleGroundHeight(npc.position[0], npc.position[2], npc.position[1]);
+          if (Math.abs(pos.y - npcY) < 2.2) {
+            bestDist = dNpc;
+            nextPrompt = {
+              kind: 'npc-talk',
+              label: `Talk to ${npc.name}`,
+              detail: npc.role,
+              payload: npc,
+            };
+          }
         }
       }
 
-      // Elevators inside mapped buildings
       for (const el of elevators) {
         const d = Math.hypot(pos.x - el.x, pos.z - el.z);
         if (d < 2.4 && d < bestDist && pos.y >= el.minY - 0.5 && pos.y <= el.maxY + 1.0) {
@@ -197,10 +195,9 @@ export function InteriorManager({ portals, elevators }: InteriorManagerProps) {
         }
       }
 
-      // Outdoor doorway portals
       for (const p of portals) {
         const d = Math.hypot(pos.x - p.x, pos.z - p.z);
-        if (d < 2.8 && d < bestDist && Math.abs(pos.y) < 3.0) {
+        if (d < 3.2 && d < bestDist && Math.abs(pos.y - p.y) < 3.2) {
           bestDist = d;
           nextPrompt = {
             kind: 'portal-enter',
@@ -218,14 +215,12 @@ export function InteriorManager({ portals, elevators }: InteriorManagerProps) {
       store.setNearbyInteraction(nextPrompt);
     }
 
-    // Mobile touch Use [E] button trigger
     if (playerRigState.pendingInteract) {
       playerRigState.pendingInteract = false;
       triggerInteractRef.current();
     }
   });
 
-  // Handle [E] interaction and elevator direct floor keys
   useEffect(() => {
     const isEditable = (target: EventTarget | null) =>
       target instanceof HTMLInputElement ||

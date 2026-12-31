@@ -6,6 +6,7 @@ import { BIKE_CONFIG, PLAYER_CONFIG } from '../data/campusConfig';
 import { playerRigState } from '../player/playerRigState';
 import { useGameStore } from '../stores/useGameStore';
 import { BikeModel } from './BikeModel';
+import { sampleGroundHeight } from './terrainHeight';
 
 const CAPSULE_CENTER_TO_BOTTOM =
   PLAYER_CONFIG.capsuleHalfHeight + PLAYER_CONFIG.capsuleRadius;
@@ -95,20 +96,24 @@ export function BikeController() {
 
           const sx = p.x + fwdX * dist;
           const sz = p.z + fwdZ * dist;
-          const downRay = new rapier.Ray(
-            { x: sx, y: p.y + 2.5, z: sz },
-            { x: 0, y: -1, z: 0 }
-          );
-          const downHit = world.castRay(
-            downRay,
-            6.0,
-            true,
-            undefined,
-            undefined,
-            undefined,
-            excludeBody
-          );
-          const sy = downHit ? p.y + 2.5 - downHit.timeOfImpact : Math.max(0, p.y);
+          const sampledY = sampleGroundHeight(sx, sz, Number.NaN);
+          let sy = sampledY;
+          if (!Number.isFinite(sy)) {
+            const downRay = new rapier.Ray(
+              { x: sx, y: p.y + 4.0, z: sz },
+              { x: 0, y: -1, z: 0 }
+            );
+            const downHit = world.castRay(
+              downRay,
+              12.0,
+              true,
+              undefined,
+              undefined,
+              undefined,
+              excludeBody
+            );
+            sy = downHit ? p.y + 4.0 - downHit.timeOfImpact : p.y;
+          }
           const spawnYaw = playerRigState.yaw + Math.PI;
 
           bike.spawned = true;
@@ -193,8 +198,9 @@ export function BikeController() {
             }
           }
 
+          const dismountY = sampleGroundHeight(dx, dz, by);
           body.setTranslation(
-            { x: dx, y: by + CAPSULE_CENTER_TO_BOTTOM + 0.06, z: dz },
+            { x: dx, y: dismountY + CAPSULE_CENTER_TO_BOTTOM + 0.08, z: dz },
             true
           );
           body.setLinvel({ x: 0, y: 0, z: 0 }, true);

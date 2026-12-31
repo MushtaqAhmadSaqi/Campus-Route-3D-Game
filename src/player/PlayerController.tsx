@@ -217,16 +217,16 @@ export function PlayerController({
     );
     const hit = world.castRayAndGetNormal(
       ray,
-      CAPSULE_CENTER_TO_BOTTOM + 0.22,
+      CAPSULE_CENTER_TO_BOTTOM + 0.32,
       true,
       undefined,
       undefined,
       undefined,
       body
     );
-    const grounded = hit !== null && hit.normal.y > 0.45;
+    const grounded = hit !== null && hit.normal.y > 0.42;
     const onWalkableSlope =
-      grounded && hit !== null && hit.normal.y > 0.55 && hit.normal.y < 0.995;
+      grounded && hit !== null && hit.normal.y > 0.5 && hit.normal.y < 0.995;
     playerRigState.isGrounded = grounded;
 
     if (grounded) {
@@ -377,7 +377,7 @@ export function PlayerController({
     store.setPlayerAnimState(nextAnim);
 
     // Safety respawn if player somehow clips under the campus floor (outside portal pocket)
-    if (pos.y < -15 && !store.activeInterior) {
+    if (pos.y < -25 && !store.activeInterior) {
       body.setTranslation(
         { x: initialSpawn[0], y: initialSpawn[1] + 1, z: initialSpawn[2] },
         true

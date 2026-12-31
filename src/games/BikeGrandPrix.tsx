@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
@@ -10,6 +10,7 @@ import type { CampusOsmData } from '../data/osmTypes';
 import { multiplayerRig } from '../multiplayer/multiplayerRig';
 import { playerRigState } from '../player/playerRigState';
 import { useGameStore, type RaceLeaderboardEntry } from '../stores/useGameStore';
+import { sampleGroundHeight, useTerrainReadyVersion } from '../world/terrainHeight';
 import { applyBikeRaceStart } from './gameActions';
 
 interface BikeGrandPrixProps {
@@ -38,6 +39,20 @@ function upsertLeaderboard(
 export function BikeGrandPrix(_props: BikeGrandPrixProps) {
   const activeMiniGame = useGameStore((s) => s.activeMiniGame);
   const bikeRace = useGameStore((s) => s.bikeRace);
+  const terrainVersion = useTerrainReadyVersion();
+
+  const activeCp = bikeRace.checkpoints[bikeRace.currentCheckpoint];
+  const nextCp = bikeRace.checkpoints[bikeRace.currentCheckpoint + 1];
+
+  const activeCpY = useMemo(() => {
+    if (!activeCp || terrainVersion < 0) return 0;
+    return sampleGroundHeight(activeCp[0], activeCp[1], 0);
+  }, [activeCp, terrainVersion]);
+
+  const nextCpY = useMemo(() => {
+    if (!nextCp || terrainVersion < 0) return 0;
+    return sampleGroundHeight(nextCp[0], nextCp[1], 0);
+  }, [nextCp, terrainVersion]);
 
   const ringRef = useRef<THREE.Mesh>(null);
   const arrowRef = useRef<THREE.Group>(null);
@@ -187,14 +202,11 @@ export function BikeGrandPrix(_props: BikeGrandPrixProps) {
 
   if (activeMiniGame !== 'bike-race' || bikeRace.checkpoints.length === 0) return null;
 
-  const activeCp = bikeRace.checkpoints[bikeRace.currentCheckpoint];
-  const nextCp = bikeRace.checkpoints[bikeRace.currentCheckpoint + 1];
-
   return (
     <group name="bike-grand-prix">
       {/* Active glowing checkpoint ring */}
       {activeCp && bikeRace.phase !== 'finished' && (
-        <group position={[activeCp[0], 0, activeCp[1]]}>
+        <group position={[activeCp[0], activeCpY, activeCp[1]]}>
           <mesh ref={ringRef} position={[0, 2.8, 0]}>
             <torusGeometry args={[3.1, 0.24, 12, 32]} />
             <meshStandardMaterial
@@ -219,7 +231,7 @@ export function BikeGrandPrix(_props: BikeGrandPrixProps) {
 
       {/* Subtle next checkpoint preview ring */}
       {nextCp && bikeRace.phase === 'racing' && (
-        <mesh position={[nextCp[0], 0.12, nextCp[1]]} rotation={[-Math.PI / 2, 0, 0]}>
+        <mesh position={[nextCp[0], nextCpY + 0.14, nextCp[1]]} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[2.0, 2.8, 24]} />
           <meshBasicMaterial
             color="#fbbf24"
