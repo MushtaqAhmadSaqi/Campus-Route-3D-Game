@@ -111,13 +111,20 @@ const FLOOR_H = PLAYER_CONFIG.floorHeight;
 const DOOR_HEIGHT = 2.45;
 const SLAB_THICKNESS = 0.22;
 
-function mergeIntervals(intervals: CutInterval[], segLen: number): CutInterval[] {
+function mergeIntervals(
+  intervals: CutInterval[],
+  segLen: number,
+  allowEdgeFlush = false
+): CutInterval[] {
   if (intervals.length === 0) return [];
   const margin = Math.min(0.2, segLen * 0.12);
   const clamped = intervals
     .map((iv) => ({
-      start: Math.max(margin, iv.start),
-      end: Math.min(segLen - margin, iv.end),
+      start: allowEdgeFlush && iv.start <= 0.05 ? 0 : Math.max(margin, iv.start),
+      end:
+        allowEdgeFlush && iv.end >= segLen - 0.05
+          ? segLen
+          : Math.min(segLen - margin, iv.end),
     }))
     .filter((iv) => iv.end - iv.start > 0.45)
     .sort((a, b) => a.start - b.start);
@@ -148,7 +155,8 @@ function emitWallWithDoorways(
   thickness: number,
   isExterior: boolean,
   intervals: CutInterval[],
-  out: WallBox[]
+  out: WallBox[],
+  allowEdgeFlush = false
 ) {
   const dx = b[0] - a[0];
   const dz = b[1] - a[1];
@@ -163,7 +171,7 @@ function emitWallWithDoorways(
 
   const ux = dx / segLen;
   const uz = dz / segLen;
-  const cuts = mergeIntervals(intervals, segLen);
+  const cuts = mergeIntervals(intervals, segLen, allowEdgeFlush);
 
   let cursor = 0;
   for (const cut of cuts) {
@@ -729,7 +737,7 @@ function emitBuildingShell(
       if (d.kind !== 'entrance' && d.kind !== 'door') continue;
       if ((d.level ?? 0) !== 0) continue;
       const proj = pointToSegmentProjection([d.x, d.z], a, c);
-      if (proj.dist <= 2.4 && proj.segLen >= 2.0) {
+      if (proj.dist <= 1.2 && proj.segLen >= 0.8) {
         const halfW = 1.25;
         edgeEntrances[i].push({
           start: proj.along - halfW,
@@ -815,7 +823,8 @@ function emitBuildingShell(
       0.24,
       true,
       edgeEntrances[i],
-      out
+      out,
+      true
     );
   }
 

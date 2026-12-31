@@ -19,6 +19,16 @@ interface PlayerControllerProps {
 
 const CAPSULE_CENTER_TO_BOTTOM =
   PLAYER_CONFIG.capsuleHalfHeight + PLAYER_CONFIG.capsuleRadius;
+const COYOTE_TIME = 0.1;
+const AIRBORNE_ANIM_GRACE = 0.12;
+const TRANSFORM_SYNC_INTERVAL = 0.1; // ~10 Hz throttled Zustand sync
+
+function shortestAngleDiff(a: number, b: number): number {
+  let diff = a - b;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  return diff;
+}
 
 export function PlayerController({
   initialSpawn,
@@ -27,21 +37,35 @@ export function PlayerController({
   const bodyRef = useRef<RapierRigidBody>(null);
   const keysRef = useRef<Record<string, boolean>>({});
   const jumpQueuedRef = useRef(false);
+  const coyoteTimerRef = useRef(0);
+  const airborneTimerRef = useRef(0);
+  const animStateRef = useRef<PlayerAnimationState>('idle');
+  const lastSyncTimeRef = useRef(0);
+  const lastSyncedPosRef = useRef(new THREE.Vector3());
+  const lastSyncedYawRef = useRef(0);
   const { world, rapier } = useRapier();
 
-  // Initialize shared mutable rig state
+  // Initialize shared mutable rig state and Zustand transform immediately on spawn
   useEffect(() => {
-    playerRigState.position.set(
-      initialSpawn[0],
-      initialSpawn[1] - CAPSULE_CENTER_TO_BOTTOM,
-      initialSpawn[2]
-    );
+    const footY = initialSpawn[1] - CAPSULE_CENTER_TO_BOTTOM;
+    const facingYaw = initialYaw + Math.PI;
+    playerRigState.position.set(initialSpawn[0], footY, initialSpawn[2]);
     playerRigState.yaw = initialYaw;
-    playerRigState.facingYaw = initialYaw + Math.PI;
+    playerRigState.facingYaw = facingYaw;
     playerRigState.pitch = -0.14;
     playerRigState.horizontalSpeed = 0;
     playerRigState.verticalVelocity = 0;
     playerRigState.animationState = 'idle';
+    playerRigState.cameraSnapNeeded = true;
+    animStateRef.current = 'idle';
+
+    lastSyncedPosRef.current.set(initialSpawn[0], footY, initialSpawn[2]);
+    lastSyncedYawRef.current = facingYaw;
+    lastSyncTimeRef.current = 0;
+
+    const store = useGameStore.getState();
+    store.setPlayerAnimState('idle');
+    store.setPlayerTransform([initialSpawn[0], footY, initialSpawn[2]], facingYaw);
   }, [initialSpawn, initialYaw]);
 
   useEffect(() => {
@@ -53,11 +77,14 @@ export function PlayerController({
 
   // Keyboard listeners + global shortcuts
   useEffect(() => {
+    const isEditableTarget = (target: EventTarget | null) =>
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement ||
+      (target instanceof HTMLElement && target.isContentEditable);
+
     const onKeyDown = (e: KeyboardEvent) => {
-      if (
-        e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement
-      ) {
+      if (isEditableTarget(e.target)) {
         return;
       }
       keysRef.current[e.code] = true;
@@ -93,18 +120,20 @@ export function PlayerController({
     };
   }, []);
 
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
     const body = bodyRef.current;
     if (!body) return;
     playerRigState.rigidBody = body;
 
     const dt = Math.min(delta, 0.05);
     const store = useGameStore.getState();
+    let teleportedThisFrame = false;
 
     // Handle pending teleports from portals or elevators
     if (playerRigState.pendingTeleport) {
       const tp = playerRigState.pendingTeleport;
       playerRigState.pendingTeleport = null;
+      teleportedThisFrame = true;
       body.setTranslation(
         { x: tp.position[0], y: tp.position[1], z: tp.position[2] },
         true
@@ -114,27 +143,40 @@ export function PlayerController({
         playerRigState.yaw = tp.yaw;
         playerRigState.facingYaw = tp.yaw + Math.PI;
       }
+      playerRigState.cameraSnapNeeded = true;
+      coyoteTimerRef.current = 0;
+      airborneTimerRef.current = 0;
     }
 
     const pos = body.translation();
     const vel = body.linvel();
 
-    // Ground check via downward Rapier raycast (excludes player body)
+    // Slope-aware downward ground check via Rapier raycast with normal
     const ray = new rapier.Ray(
       { x: pos.x, y: pos.y, z: pos.z },
       { x: 0, y: -1, z: 0 }
     );
-    const hit = world.castRay(
+    const hit = world.castRayAndGetNormal(
       ray,
-      CAPSULE_CENTER_TO_BOTTOM + 0.16,
+      CAPSULE_CENTER_TO_BOTTOM + 0.22,
       true,
       undefined,
       undefined,
       undefined,
       body
     );
-    const grounded = hit !== null;
+    const grounded = hit !== null && hit.normal.y > 0.45;
+    const onWalkableSlope =
+      grounded && hit !== null && hit.normal.y > 0.55 && hit.normal.y < 0.995;
     playerRigState.isGrounded = grounded;
+
+    if (grounded) {
+      coyoteTimerRef.current = COYOTE_TIME;
+      airborneTimerRef.current = 0;
+    } else {
+      coyoteTimerRef.current = Math.max(0, coyoteTimerRef.current - dt);
+      airborneTimerRef.current += dt;
+    }
 
     // Camera-relative horizontal movement
     const keys = keysRef.current;
@@ -171,41 +213,72 @@ export function PlayerController({
       moveZ /= moveLen;
       targetVx = moveX * speed;
       targetVz = moveZ * speed;
-      playerRigState.facingYaw = Math.atan2(moveX, moveZ);
+      if (store.cameraMode === 'third') {
+        playerRigState.facingYaw = Math.atan2(moveX, moveZ);
+      }
     }
 
-    const blend = Math.min(1, dt * (grounded ? 16 : 6));
+    // Keep player facing synced with camera look yaw in first-person mode
+    if (store.cameraMode === 'first') {
+      playerRigState.facingYaw = yaw + Math.PI;
+    }
+
+    const accelRate = grounded ? (isMoving ? 16 : onWalkableSlope ? 24 : 18) : 6;
+    const blend = 1 - Math.exp(-accelRate * dt);
     const nextVx = THREE.MathUtils.lerp(vel.x, targetVx, blend);
     const nextVz = THREE.MathUtils.lerp(vel.z, targetVz, blend);
 
     let nextVy = vel.y;
+    let justJumped = false;
     if (jumpQueuedRef.current) {
       jumpQueuedRef.current = false;
-      if (grounded) {
+      if (coyoteTimerRef.current > 0) {
         nextVy = PLAYER_CONFIG.jumpVelocity;
+        coyoteTimerRef.current = 0;
+        airborneTimerRef.current = AIRBORNE_ANIM_GRACE;
+        justJumped = true;
       }
     }
 
-    body.setLinvel({ x: nextVx, y: nextVy, z: nextVz }, true);
-
+    // Prevent slow backward sliding when standing idle on sloped stair ramps
     const actualSpeed = Math.hypot(nextVx, nextVz);
-    playerRigState.horizontalSpeed = actualSpeed;
+    let finalVx = nextVx;
+    let finalVz = nextVz;
+    if (!isMoving && onWalkableSlope && !justJumped && nextVy <= 0.1) {
+      if (actualSpeed < 0.35) {
+        finalVx = 0;
+        finalVz = 0;
+      }
+      if (nextVy < 0 && nextVy > -1.8) {
+        nextVy = 0;
+      }
+    }
+
+    body.setLinvel({ x: finalVx, y: nextVy, z: finalVz }, true);
+
+    const effectiveSpeed = Math.hypot(finalVx, finalVz);
+    playerRigState.horizontalSpeed = effectiveSpeed;
     playerRigState.verticalVelocity = nextVy;
 
-    // Derive discrete animation state from actual Rapier velocity + grounded state
+    // Derive discrete animation state with brief airborne grace & speed hysteresis
+    const prevAnim = animStateRef.current;
     let nextAnim: PlayerAnimationState = 'idle';
     if (store.bikeState.mounted) {
       nextAnim = 'sit';
-    } else if (!grounded) {
+    } else if (!grounded && (nextVy > 1.5 || airborneTimerRef.current > AIRBORNE_ANIM_GRACE)) {
       nextAnim = 'jump';
-    } else if (actualSpeed > 7.2 && isSprinting) {
+    } else if (
+      isSprinting &&
+      effectiveSpeed > (prevAnim === 'run' ? 6.4 : 7.2)
+    ) {
       nextAnim = 'run';
-    } else if (actualSpeed > 0.4) {
+    } else if (effectiveSpeed > (prevAnim === 'walk' || prevAnim === 'run' ? 0.28 : 0.42)) {
       nextAnim = 'walk';
     }
 
+    animStateRef.current = nextAnim;
     playerRigState.animationState = nextAnim;
-    store.setAnimationState(nextAnim);
+    store.setPlayerAnimState(nextAnim);
 
     // Safety respawn if player somehow clips under the campus floor (outside portal pocket)
     if (pos.y < -15 && !store.activeInterior) {
@@ -214,14 +287,35 @@ export function PlayerController({
         true
       );
       body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      playerRigState.cameraSnapNeeded = true;
+      teleportedThisFrame = true;
     }
 
-    // Store foot-level position in mutable rig state
-    playerRigState.position.set(
-      pos.x,
-      pos.y - CAPSULE_CENTER_TO_BOTTOM,
-      pos.z
+    // Store foot-level position in mutable 60fps rig state
+    const curPos = body.translation();
+    const footY = curPos.y - CAPSULE_CENTER_TO_BOTTOM;
+    playerRigState.position.set(curPos.x, footY, curPos.z);
+
+    // Throttled Zustand transform sync (~10 Hz or immediate on teleport)
+    const now = state.clock.elapsedTime;
+    const movedDist = Math.hypot(
+      curPos.x - lastSyncedPosRef.current.x,
+      footY - lastSyncedPosRef.current.y,
+      curPos.z - lastSyncedPosRef.current.z
     );
+    const yawDiff = Math.abs(
+      shortestAngleDiff(playerRigState.facingYaw, lastSyncedYawRef.current)
+    );
+    if (
+      teleportedThisFrame ||
+      (now - lastSyncTimeRef.current >= TRANSFORM_SYNC_INTERVAL &&
+        (movedDist >= 0.05 || yawDiff >= 0.02))
+    ) {
+      lastSyncTimeRef.current = now;
+      lastSyncedPosRef.current.set(curPos.x, footY, curPos.z);
+      lastSyncedYawRef.current = playerRigState.facingYaw;
+      store.setPlayerTransform([curPos.x, footY, curPos.z], playerRigState.facingYaw);
+    }
   });
 
   return (

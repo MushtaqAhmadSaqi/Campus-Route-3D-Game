@@ -12,6 +12,14 @@ const ANIM_BADGE_STYLES: Record<PlayerAnimationState, string> = {
   sit: 'text-violet-300',
 };
 
+const ANIM_DOT_COLORS: Record<PlayerAnimationState, string> = {
+  idle: 'bg-slate-300',
+  walk: 'bg-emerald-400',
+  run: 'bg-amber-400',
+  jump: 'bg-sky-400',
+  sit: 'bg-violet-400',
+};
+
 function FpsCounter() {
   const [fps, setFps] = useState(60);
   const [coords, setCoords] = useState('0, 0, 0');
@@ -57,12 +65,12 @@ export function HUD() {
   const isPointerLocked = useGameStore((s) => s.isPointerLocked);
   const portalFadeOpacity = useGameStore((s) => s.portalFadeOpacity);
   const nearbyInteraction = useGameStore((s) => s.nearbyInteraction);
-  const animationState = useGameStore((s) => s.animationState);
-  const avatarSource = useGameStore((s) => s.avatarSource);
+  const playerAnimState = useGameStore((s) => s.playerAnimState);
+  const hasCustomAvatar = useGameStore((s) => s.hasCustomAvatar);
 
   const timeLabel = TIME_OF_DAY_PRESETS[timeOfDay].label;
   const animLabel =
-    animationState.charAt(0).toUpperCase() + animationState.slice(1);
+    playerAnimState.charAt(0).toUpperCase() + playerAnimState.slice(1);
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4">
@@ -92,15 +100,18 @@ export function HUD() {
 
             <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-white/15 bg-slate-950/60 px-2.5 py-1.5 text-[11px] text-slate-200 backdrop-blur-md">
               <span className="rounded bg-white/10 px-1.5 py-0.5 text-white">
-                [V] {cameraMode === 'third-person' ? '3rd Person' : '1st Person'}
+                [V] {cameraMode === 'third' ? '3rd Person' : '1st Person'}
               </span>
               <span
-                className={`rounded bg-white/10 px-1.5 py-0.5 font-medium ${ANIM_BADGE_STYLES[animationState]}`}
+                className={`flex items-center gap-1.5 rounded bg-white/10 px-1.5 py-0.5 font-medium ${ANIM_BADGE_STYLES[playerAnimState]}`}
               >
-                Anim: {animLabel}
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${ANIM_DOT_COLORS[playerAnimState]}`}
+                />
+                {animLabel}
               </span>
               <span className="rounded bg-white/10 px-1.5 py-0.5 text-slate-300">
-                {avatarSource === 'glb' ? 'GLB' : 'Humanoid'}
+                {hasCustomAvatar ? 'Custom GLB' : 'Humanoid'}
               </span>
               <span className="rounded bg-white/10 px-1.5 py-0.5 text-amber-200">
                 {timeLabel}

@@ -7,8 +7,8 @@ A 3D interactive web game of **COMSATS University Islamabad** (Park Road, `33.65
 | Phase | Scope | Status |
 | --- | --- | --- |
 | **Phase 0** | Vite + React 19 + TypeScript + R3F v9 + Rapier v2 + Zustand + Tailwind v4 scaffold, modular folders, docs, physics sandbox contracts | Complete (folded into Phase 1) |
-| **Phase 1** | Live Overpass OSM fetch (`src/data/comsats-osm.json`), 3D outdoor campus (buildings, roads, lawns, instanced trees/benches/water coolers, landmark labels), hybrid walkable interiors (interval-sweep OSM indoor buildings with doorways/stairs/elevators + `E` doorway portals for other buildings), spring-arm camera collision, indoor lighting adaptation | Active |
-| **Phase 2** | Custom rigged 3D avatar (`public/models/player.glb`) with `THREE.AnimationMixer` (`Idle`, `Walk`, `Run`, `Jump`) and refined 1st/3rd-person spring-arm camera | Planned |
+| **Phase 1** | Live Overpass OSM fetch (`src/data/comsats-osm.json`), 3D outdoor campus (buildings, roads, lawns, instanced trees/benches/water coolers, landmark labels), hybrid walkable interiors (interval-sweep OSM indoor buildings with doorways/stairs/elevators + `E` doorway portals for other buildings), spring-arm camera collision, indoor lighting adaptation | Complete |
+| **Phase 2** | Articulated low-poly humanoid fallback + zero-404 auto-loaded rigged `public/models/player.glb` (`THREE.AnimationMixer` via `useAnimations` with scored fuzzy matching and `0.2s` crossfades), refined 1st/3rd-person spring-arm camera (5-ray wall/doorway/roof collision, `2m–9m` zoom, teleport snapping), slope-aware stair feel, aligned Zustand store | Complete |
 | **Phase 3** | Bike riding mode (`E` mount/dismount, `R` summon), full Time-of-Day lighting polish (`T`), interactive 2D/3D campus map with A* shortest-path routing (`M`) | Planned |
 | **Phase 4** | Mini-games (Checkpoint Bike Race, Indoor Hide & Seek, Scavenger Hunt) and $0 online multiplayer via Trystero WebRTC (behind `IMultiplayerAdapter` so Supabase Realtime can swap in) | Planned |
 
@@ -23,8 +23,8 @@ A 3D interactive web game of **COMSATS University Islamabad** (Park Road, `33.65
 
 ## Performance Contract (Refs vs. Zustand)
 
-- **`src/player/playerRigState.ts` (Mutable Ref)**: Holds 60fps per-frame transforms (`position`, `yaw`, `pitch`, `isGrounded`, `isMoving`, `isSprinting`, `rigidBody`, `pendingTeleport`). Read and written inside `useFrame` with **zero React re-renders**.
-- **`src/stores/useGameStore.ts` (Zustand)**: Holds **discrete** state only (`cameraMode`, `timeOfDay`, `activeInterior`, `isIndoors`, `currentIndoorLabel`, `bikeState`, `hudVisible`, `labelsVisible`, `mapOpen`, `isPointerLocked`, `portalFadeOpacity`, `nearbyInteraction`, `multiplayer`, `activeMiniGame`).
+- **`src/player/playerRigState.ts` (Mutable Ref)**: Holds 60fps per-frame transforms (`position`, `yaw`, `pitch`, `facingYaw`, `horizontalSpeed`, `verticalVelocity`, `isGrounded`, `isMoving`, `isSprinting`, `animationState`, `hasCustomAvatar`, `cameraSnapNeeded`, `rigidBody`, `pendingTeleport`). Read and written inside `useFrame` with **zero React re-renders**.
+- **`src/stores/useGameStore.ts` (Zustand)**: Holds **discrete** and throttled state (`cameraMode`, `timeOfDay`, `activeInterior`, `isIndoors`, `currentIndoorLabel`, `bikeState`, `hudVisible`, `labelsVisible`, `mapOpen`, `isPointerLocked`, `portalFadeOpacity`, `nearbyInteraction`, `multiplayer`, `activeMiniGame`, `playerAnimState`, `playerPosition`, `playerYaw`, `hasCustomAvatar`).
 - Repeated outdoor props (trees, benches, water coolers) and indoor furniture use `THREE.InstancedMesh` to keep draw calls minimal.
 
 ## Directory & File Responsibilities
@@ -39,6 +39,7 @@ Campus-Route-3D-Game/
 │       └── README.md                # Placement & export specs for player.glb / bike.glb
 └── src/
     ├── App.tsx                      # R3F <Canvas shadows>, <Physics>, world/player composition, <HUD />
+    ├── vite-env.d.ts                # Vite client & virtual:campus-models module declarations
     ├── index.css                    # Tailwind v4 import + full-viewport no-scroll canvas styles
     ├── data/
     │   ├── README.md                # Documentation for cached OSM dataset
@@ -46,14 +47,14 @@ Campus-Route-3D-Game/
     │   ├── osmTypes.ts              # TypeScript schema for comsats-osm.json
     │   └── comsats-osm.json         # Cached real COMSATS Islamabad OSM outdoor + indoor data
     ├── stores/
-    │   └── useGameStore.ts          # Global Zustand store (camera, time, interiors, bike, UI, MP)
+    │   └── useGameStore.ts          # Global Zustand store (camera, player, time, interiors, bike, UI, MP)
     ├── world/
     │   ├── osmProjection.ts         # lat/lon -> (x, z) meters, polygon & height helpers
     │   ├── indoorGeometry.ts        # Interval-sweep hollow walls, slabs, stair ramps, furniture planner
     │   ├── CampusWorld.tsx          # Orchestrates ground, buildings, OSM interiors, props, indoor detection
     │   ├── CampusGround.tsx         # Fixed ground collider, lawns/pitches/parking, road/footway ribbons
     │   ├── OutdoorBuildings.tsx     # Extruded non-indoor buildings + trimesh colliders + portal pads
-    │   ├── OsmIndoorBuilder.tsx     # Seamless walk-in OSM indoor-mapped buildings, stairs, elevators
+    │   ├── OsmIndoorBuilder.tsx     # Seamless walk-in OSM indoor-mapped buildings, stairs, elevators, roof colliders
     │   ├── InstancedProps.tsx       # InstancedMesh trees, benches, water coolers
     │   ├── LandmarkLabels.tsx       # Toggleable floating 3D landmark labels (L)
     │   ├── LightingSystem.tsx       # Sky, sun shadows, Time-of-Day presets, smooth indoor lighting/exposure
@@ -61,10 +62,11 @@ Campus-Route-3D-Game/
     │   └── PortalInteriorScene.tsx  # Furnished pocket interiors (CS lab, lecture hall, library, cafe, mosque)
     ├── player/
     │   ├── playerRigState.ts        # Shared 60fps mutable rig state
-    │   ├── PlayerController.tsx     # Rapier capsule rigid body, WASD/Shift/Space, teleports, shortcuts
-    │   └── CameraRig.tsx            # Pointer Lock, 1st/3rd-person, Rapier raycast spring-arm wall collision
+    │   ├── PlayerAvatar.tsx         # Articulated humanoid fallback + safe GLTF AnimationMixer loader
+    │   ├── PlayerController.tsx     # Rapier capsule rigid body, slope-aware movement, teleports, shortcuts
+    │   └── CameraRig.tsx            # Pointer Lock, 1st/3rd-person, 5-ray spring-arm wall/ceiling collision
     ├── ui/
-    │   ├── HUD.tsx                  # Campus badge, indoor status, FPS counter, portal fade, [E] prompt
+    │   ├── HUD.tsx                  # Campus badge, indoor/cam/anim status, FPS counter, portal fade, [E] prompt
     │   └── ControlsHint.tsx         # Compact keycap legend
     └── multiplayer/
         └── MultiplayerAdapter.ts    # Phase 4 IMultiplayerAdapter interface & NoopMultiplayerAdapter stub

@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import type { RapierRigidBody } from '@react-three/rapier';
 
 export type PlayerAnimationState = 'idle' | 'walk' | 'run' | 'jump' | 'sit';
-export type AvatarSource = 'glb' | 'procedural';
 
 /**
  * Shared 60fps mutable state read/written inside `useFrame`.
@@ -19,7 +18,8 @@ export interface PlayerRigState {
   isMoving: boolean;
   isSprinting: boolean;
   animationState: PlayerAnimationState;
-  avatarSource: AvatarSource;
+  hasCustomAvatar: boolean;
+  cameraSnapNeeded: boolean;
   rigidBody: RapierRigidBody | null;
   pendingTeleport: { position: [number, number, number]; yaw?: number } | null;
 }
@@ -35,7 +35,8 @@ export const playerRigState: PlayerRigState = {
   isMoving: false,
   isSprinting: false,
   animationState: 'idle',
-  avatarSource: 'procedural',
+  hasCustomAvatar: false,
+  cameraSnapNeeded: false,
   rigidBody: null,
   pendingTeleport: null,
 };

@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import { TIME_OF_DAY_ORDER, type TimeOfDay } from '../data/campusConfig';
-import type { AvatarSource, PlayerAnimationState } from '../player/playerRigState';
+import type { PlayerAnimationState } from '../player/playerRigState';
 
-export type CameraMode = 'third-person' | 'first-person';
+export type CameraMode = 'third' | 'first';
 export type PortalTemplate =
   | 'cs-lab'
   | 'lecture-hall'
@@ -84,19 +84,23 @@ interface GameStore {
   activeMiniGame: MiniGameMode;
   setActiveMiniGame: (mode: MiniGameMode) => void;
 
-  animationState: PlayerAnimationState;
-  setAnimationState: (state: PlayerAnimationState) => void;
-  avatarSource: AvatarSource;
-  setAvatarSource: (source: AvatarSource) => void;
+  playerAnimState: PlayerAnimationState;
+  setPlayerAnimState: (state: PlayerAnimationState) => void;
+  playerPosition: [number, number, number];
+  setPlayerPosition: (position: [number, number, number]) => void;
+  playerYaw: number;
+  setPlayerYaw: (yaw: number) => void;
+  setPlayerTransform: (position: [number, number, number], yaw: number) => void;
+  hasCustomAvatar: boolean;
+  setHasCustomAvatar: (hasCustom: boolean) => void;
 }
 
 export const useGameStore = create<GameStore>((set) => ({
-  cameraMode: 'third-person',
+  cameraMode: 'third',
   setCameraMode: (cameraMode) => set({ cameraMode }),
   toggleCameraMode: () =>
     set((s) => ({
-      cameraMode:
-        s.cameraMode === 'third-person' ? 'first-person' : 'third-person',
+      cameraMode: s.cameraMode === 'third' ? 'first' : 'third',
     })),
 
   timeOfDay: 'morning',
@@ -150,10 +154,17 @@ export const useGameStore = create<GameStore>((set) => ({
   activeMiniGame: 'none',
   setActiveMiniGame: (activeMiniGame) => set({ activeMiniGame }),
 
-  animationState: 'idle',
-  setAnimationState: (animationState) =>
-    set((s) => (s.animationState === animationState ? s : { animationState })),
-  avatarSource: 'procedural',
-  setAvatarSource: (avatarSource) =>
-    set((s) => (s.avatarSource === avatarSource ? s : { avatarSource })),
+  playerAnimState: 'idle',
+  setPlayerAnimState: (playerAnimState) =>
+    set((s) => (s.playerAnimState === playerAnimState ? s : { playerAnimState })),
+  playerPosition: [0, 0, 0],
+  setPlayerPosition: (playerPosition) => set({ playerPosition }),
+  playerYaw: 0,
+  setPlayerYaw: (playerYaw) =>
+    set((s) => (s.playerYaw === playerYaw ? s : { playerYaw })),
+  setPlayerTransform: (playerPosition, playerYaw) =>
+    set({ playerPosition, playerYaw }),
+  hasCustomAvatar: false,
+  setHasCustomAvatar: (hasCustomAvatar) =>
+    set((s) => (s.hasCustomAvatar === hasCustomAvatar ? s : { hasCustomAvatar })),
 }));

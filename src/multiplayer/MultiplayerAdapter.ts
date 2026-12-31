@@ -6,13 +6,16 @@
  * changing world, player, or mini-game code.
  */
 
+import type { PlayerAnimationState } from '../player/playerRigState';
+
 export interface RemotePlayerState {
   id: string;
   displayName: string;
   position: [number, number, number];
   yaw: number;
-  animationState: 'idle' | 'walk' | 'run' | 'jump' | 'bike';
+  animationState: PlayerAnimationState;
   ridingBike: boolean;
+  hasCustomAvatar?: boolean;
   activeInterior: string | null;
   updatedAt: number;
 }

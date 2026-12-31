@@ -223,11 +223,13 @@ export function OsmIndoorBuilder({
         </RigidBody>
       ))}
 
-      {/* Roof caps */}
+      {/* Roof caps with colliders so top-floor indoor cameras do not clip through roofs */}
       {roofGeos.map(({ geo }, idx) => (
-        <mesh key={`roof-${idx}`} geometry={geo} castShadow receiveShadow>
-          <meshStandardMaterial color="#8a857c" roughness={0.9} />
-        </mesh>
+        <RigidBody key={`roof-${idx}`} type="fixed" colliders="trimesh" friction={0.5}>
+          <mesh geometry={geo} castShadow receiveShadow>
+            <meshStandardMaterial color="#8a857c" roughness={0.9} />
+          </mesh>
+        </RigidBody>
       ))}
 
       {/* Indoor stairs: visual stepped treads + smooth sloped invisible Rapier ramp */}
