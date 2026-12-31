@@ -1,0 +1,71 @@
+# Architecture — COMSATS University Islamabad 3D Web Game
+
+A 3D interactive web game of **COMSATS University Islamabad** (Park Road, `33.6518° N, 73.1566° E`), inspired by `campus.mohdabd.dev`.
+
+## Roadmap
+
+| Phase | Scope | Status |
+| --- | --- | --- |
+| **Phase 0** | Vite + React 19 + TypeScript + R3F v9 + Rapier v2 + Zustand + Tailwind v4 scaffold, modular folders, docs, physics sandbox contracts | Complete (folded into Phase 1) |
+| **Phase 1** | Live Overpass OSM fetch (`src/data/comsats-osm.json`), 3D outdoor campus (buildings, roads, lawns, instanced trees/benches/water coolers, landmark labels), hybrid walkable interiors (interval-sweep OSM indoor buildings with doorways/stairs/elevators + `E` doorway portals for other buildings), spring-arm camera collision, indoor lighting adaptation | Active |
+| **Phase 2** | Custom rigged 3D avatar (`public/models/player.glb`) with `THREE.AnimationMixer` (`Idle`, `Walk`, `Run`, `Jump`) and refined 1st/3rd-person spring-arm camera | Planned |
+| **Phase 3** | Bike riding mode (`E` mount/dismount, `R` summon), full Time-of-Day lighting polish (`T`), interactive 2D/3D campus map with A* shortest-path routing (`M`) | Planned |
+| **Phase 4** | Mini-games (Checkpoint Bike Race, Indoor Hide & Seek, Scavenger Hunt) and $0 online multiplayer via Trystero WebRTC (behind `IMultiplayerAdapter` so Supabase Realtime can swap in) | Planned |
+
+## World Coordinate System
+
+- **Right-handed Y-up**, metric scale: `1 unit = 1 meter`.
+- **Origin `(0, 0, 0)`** anchored at COMSATS Islamabad (`lat: 33.6518, lon: 73.1566`).
+- **`+X`** points East, **`-Z`** points North, **`+Y`** points Up.
+- Projection helper: `latLonToWorldMeters(lat, lon)` in `src/world/osmProjection.ts`.
+- Default indoor floor height: `3.0m` per level (`level 0` at `y = 0`).
+- Portal interior pocket: isolated at `y = -80m` so the outdoor campus remains mounted with zero reload jank.
+
+## Performance Contract (Refs vs. Zustand)
+
+- **`src/player/playerRigState.ts` (Mutable Ref)**: Holds 60fps per-frame transforms (`position`, `yaw`, `pitch`, `isGrounded`, `isMoving`, `isSprinting`, `rigidBody`, `pendingTeleport`). Read and written inside `useFrame` with **zero React re-renders**.
+- **`src/stores/useGameStore.ts` (Zustand)**: Holds **discrete** state only (`cameraMode`, `timeOfDay`, `activeInterior`, `isIndoors`, `currentIndoorLabel`, `bikeState`, `hudVisible`, `labelsVisible`, `mapOpen`, `isPointerLocked`, `portalFadeOpacity`, `nearbyInteraction`, `multiplayer`, `activeMiniGame`).
+- Repeated outdoor props (trees, benches, water coolers) and indoor furniture use `THREE.InstancedMesh` to keep draw calls minimal.
+
+## Directory & File Responsibilities
+
+```text
+Campus-Route-3D-Game/
+├── ARCHITECTURE.md                  # Cross-phase roadmap, coordinate & performance contracts
+├── scripts/
+│   └── fetchCampusOSM.mjs           # Overpass API fetcher -> src/data/comsats-osm.json
+├── public/
+│   └── models/
+│       └── README.md                # Placement & export specs for player.glb / bike.glb
+└── src/
+    ├── App.tsx                      # R3F <Canvas shadows>, <Physics>, world/player composition, <HUD />
+    ├── index.css                    # Tailwind v4 import + full-viewport no-scroll canvas styles
+    ├── data/
+    │   ├── README.md                # Documentation for cached OSM dataset
+    │   ├── campusConfig.ts          # GPS origin, player physics constants, Time-of-Day presets
+    │   ├── osmTypes.ts              # TypeScript schema for comsats-osm.json
+    │   └── comsats-osm.json         # Cached real COMSATS Islamabad OSM outdoor + indoor data
+    ├── stores/
+    │   └── useGameStore.ts          # Global Zustand store (camera, time, interiors, bike, UI, MP)
+    ├── world/
+    │   ├── osmProjection.ts         # lat/lon -> (x, z) meters, polygon & height helpers
+    │   ├── indoorGeometry.ts        # Interval-sweep hollow walls, slabs, stair ramps, furniture planner
+    │   ├── CampusWorld.tsx          # Orchestrates ground, buildings, OSM interiors, props, indoor detection
+    │   ├── CampusGround.tsx         # Fixed ground collider, lawns/pitches/parking, road/footway ribbons
+    │   ├── OutdoorBuildings.tsx     # Extruded non-indoor buildings + trimesh colliders + portal pads
+    │   ├── OsmIndoorBuilder.tsx     # Seamless walk-in OSM indoor-mapped buildings, stairs, elevators
+    │   ├── InstancedProps.tsx       # InstancedMesh trees, benches, water coolers
+    │   ├── LandmarkLabels.tsx       # Toggleable floating 3D landmark labels (L)
+    │   ├── LightingSystem.tsx       # Sky, sun shadows, Time-of-Day presets, smooth indoor lighting/exposure
+    │   ├── InteriorManager.tsx      # Proximity prompts + [E] portal enter/exit & elevator floor teleport
+    │   └── PortalInteriorScene.tsx  # Furnished pocket interiors (CS lab, lecture hall, library, cafe, mosque)
+    ├── player/
+    │   ├── playerRigState.ts        # Shared 60fps mutable rig state
+    │   ├── PlayerController.tsx     # Rapier capsule rigid body, WASD/Shift/Space, teleports, shortcuts
+    │   └── CameraRig.tsx            # Pointer Lock, 1st/3rd-person, Rapier raycast spring-arm wall collision
+    ├── ui/
+    │   ├── HUD.tsx                  # Campus badge, indoor status, FPS counter, portal fade, [E] prompt
+    │   └── ControlsHint.tsx         # Compact keycap legend
+    └── multiplayer/
+        └── MultiplayerAdapter.ts    # Phase 4 IMultiplayerAdapter interface & NoopMultiplayerAdapter stub
+```

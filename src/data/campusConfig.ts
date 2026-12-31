@@ -1,0 +1,106 @@
+export type TimeOfDay = 'morning' | 'noon' | 'golden-hour' | 'dusk';
+
+export const TIME_OF_DAY_ORDER: TimeOfDay[] = [
+  'morning',
+  'noon',
+  'golden-hour',
+  'dusk',
+];
+
+export const CAMPUS_ORIGIN = {
+  lat: 33.6518,
+  lon: 73.1566,
+  radiusMeters: 650,
+  name: 'COMSATS University Islamabad',
+} as const;
+
+export const PLAYER_CONFIG = {
+  walkSpeed: 5.8,
+  sprintSpeed: 10.5,
+  jumpVelocity: 7.8,
+  gravity: -20,
+  capsuleHalfHeight: 0.55,
+  capsuleRadius: 0.35,
+  eyeHeight: 1.55,
+  floorHeight: 3.0,
+  thirdPersonDistance: 4.8,
+  thirdPersonIndoorDistance: 3.0,
+  thirdPersonMinDistance: 0.75,
+  shoulderHeight: 1.45,
+} as const;
+
+export const PORTAL_POCKET_Y = -80;
+
+export interface TimeOfDayPreset {
+  label: string;
+  sunPosition: [number, number, number];
+  sunColor: string;
+  sunIntensity: number;
+  ambientIntensity: number;
+  hemiSkyColor: string;
+  hemiGroundColor: string;
+  hemiIntensity: number;
+  skyTurbidity: number;
+  skyRayleigh: number;
+  fogColor: string;
+  exposure: number;
+}
+
+export const TIME_OF_DAY_PRESETS: Record<TimeOfDay, TimeOfDayPreset> = {
+  morning: {
+    label: 'Morning',
+    sunPosition: [120, 68, 90],
+    sunColor: '#fff1d6',
+    sunIntensity: 2.35,
+    ambientIntensity: 0.38,
+    hemiSkyColor: '#bfd9ff',
+    hemiGroundColor: '#5c6b52',
+    hemiIntensity: 0.85,
+    skyTurbidity: 4.5,
+    skyRayleigh: 1.1,
+    fogColor: '#cfdceb',
+    exposure: 1.0,
+  },
+  noon: {
+    label: 'Noon',
+    sunPosition: [35, 160, 45],
+    sunColor: '#fffaf0',
+    sunIntensity: 2.8,
+    ambientIntensity: 0.44,
+    hemiSkyColor: '#c9e4ff',
+    hemiGroundColor: '#69785e',
+    hemiIntensity: 0.95,
+    skyTurbidity: 3.2,
+    skyRayleigh: 0.8,
+    fogColor: '#d7e4ef',
+    exposure: 1.02,
+  },
+  'golden-hour': {
+    label: 'Golden Hour',
+    sunPosition: [-140, 32, 65],
+    sunColor: '#ffbf7a',
+    sunIntensity: 2.2,
+    ambientIntensity: 0.34,
+    hemiSkyColor: '#f2c19c',
+    hemiGroundColor: '#544a3c',
+    hemiIntensity: 0.72,
+    skyTurbidity: 8.5,
+    skyRayleigh: 2.4,
+    fogColor: '#dec6ad',
+    exposure: 1.05,
+  },
+  dusk: {
+    label: 'Dusk',
+    sunPosition: [-160, 8, -40],
+    sunColor: '#98a6e8',
+    sunIntensity: 0.85,
+    ambientIntensity: 0.32,
+    hemiSkyColor: '#3f5182',
+    hemiGroundColor: '#252936',
+    hemiIntensity: 0.65,
+    skyTurbidity: 10,
+    skyRayleigh: 3.5,
+    fogColor: '#2c344f',
+    exposure: 0.96,
+  },
+};
