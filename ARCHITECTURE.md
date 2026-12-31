@@ -14,6 +14,7 @@ A 3D interactive web game of **COMSATS University Islamabad** (Park Road, `33.65
 | **Phase 5** | Cached procedural Canvas textures (brick/window facades with Dusk glow, lane-marked asphalt, paved walkways, grass, parapet rims), custom `.glb` landmark registry, mobile touch controls (thumbstick, drag-look, action buttons), Campus Scavenger Hunt (4th mini-game with 10 outdoor/indoor collectibles & sonar ping), 4 friendly NPCs with A* route dialogue, Settings modal (graphics quality, sensitivity, audio mute, touch mode, respawn) | Complete |
 | **Visual Overhaul** | Strict OSM `amenity=university` boundary clipping (77 vertices, 79 buildings, 0 outside), brick & wrought-iron campus perimeter wall, rolling Islamabad valley + Margalla Hills northern silhouette, real OSM Gate 1 Main Gate landmark & spawn, stitched Esri World Imagery zoom-18 satellite ground (`public/textures/comsats-satellite.jpg`), COMSATS sandstone/terracotta PBR suites, recessed reflective glass windows, rooftop HVAC/water tanks/solar arrays, Mosque dome & minarets, multi-layered Islamabad trees, zero-network `<Environment>` IBL + texel-snapped `2048px` `PCFSoftShadowMap`, satellite-backed 2D map | Complete |
 | **3D GLB Integration** | Replaced flat procedural outdoor world with real-world `public/models/comsats_campus.glb` (22.44m SRTM sloped terrain, 82 buildings, Mosque, Main Gate, perimeter wall, 676 trees) split into Rapier trimesh colliders & non-collider visuals, exact `src/data/campus_metadata.json` Main Gate spawn (`yaw_rad`), calibrated equirectangular projection, `terrainHeight.ts` vertical raycaster snapping portals/NPCs/bike/lamps/routes/mini-games onto sloped terrain | Complete |
+| **Realism Upgrade (6.49 MB GLB)** | Integrated 30-mesh/30-material zoom-19 PBR GLB (`campus_roads_asphalt`, `campus_footpaths_pavers`, `campus_sports_courts`, normal+MR facades, Gate 1 sign/barriers, 56 LED streetlamps, 3-species trees), max anisotropic filtering, `±65m` light-space texel-snapped follow shadows, `fogExp2`, conditional ACES/Bloom/Vignette post-processing, `Clear`/`Windy`/`Rain` weather (`G`) with wet asphalt & rain particles, wind-blown 3D grass (`WindGrass.tsx`) & swaying trees (`WindTrees.tsx`), cinematic damped camera with dynamic FOV & FP head-bob, and multi-floor `OsmIndoorPocket` + upgraded `PortalInteriorScene` interiors | Complete |
 
 ## World Coordinate System
 
@@ -25,9 +26,9 @@ A 3D interactive web game of **COMSATS University Islamabad** (Park Road, `33.65
 
 ## Performance Contract (Refs vs. Zustand)
 
-- **`src/player/playerRigState.ts` (Mutable Ref)**: Holds 60fps per-frame transforms (`position`, `yaw`, `pitch`, `facingYaw`, `horizontalSpeed`, `verticalVelocity`, `isGrounded`, `isMoving`, `isSprinting`, `animationState`, `hasCustomAvatar`, `cameraSnapNeeded`, `rigidBody`, `pendingTeleport`, `touchInput`, `pendingInteract`). Read and written inside `useFrame` with **zero React re-renders**.
-- **`src/stores/useGameStore.ts` (Zustand)**: Holds **discrete** and throttled state (`cameraMode`, `timeOfDay`, `activeInterior`, `isIndoors`, `currentIndoorLabel`, `bikeState`, `hudVisible`, `labelsVisible`, `mapOpen`, `settingsOpen`, `activeNpcId`, `graphicsQuality`, `mouseSensitivity`, `touchControlsMode`, `isPointerLocked`, `portalFadeOpacity`, `nearbyInteraction`, `multiplayer`, `activeMiniGame`, `scavengerHunt`, `playerAnimState`, `playerPosition`, `playerYaw`, `hasCustomAvatar`).
-- Repeated outdoor props (trees, benches, water coolers) and indoor furniture use `THREE.InstancedMesh` to keep draw calls minimal.
+- **`src/player/playerRigState.ts` (Mutable Ref)**: Holds 60fps per-frame transforms (`position`, `yaw`, `pitch`, `facingYaw`, `horizontalSpeed`, `verticalVelocity`, `isGrounded`, `isMoving`, `isSprinting`, `animationState`, `hasCustomAvatar`, `cameraSnapNeeded`, `rigidBody`, `pendingTeleport`, `touchInput`, `pendingInteract`, `lighting`). Read and written inside `useFrame` with **zero React re-renders**.
+- **`src/stores/useGameStore.ts` (Zustand)**: Holds **discrete** and throttled state (`cameraMode`, `timeOfDay`, `weather`, `activeInterior`, `isIndoors`, `currentIndoorLabel`, `bikeState`, `hudVisible`, `labelsVisible`, `mapOpen`, `settingsOpen`, `activeNpcId`, `graphicsQuality`, `mouseSensitivity`, `touchControlsMode`, `isPointerLocked`, `portalFadeOpacity`, `nearbyInteraction`, `multiplayer`, `activeMiniGame`, `scavengerHunt`, `playerAnimState`, `playerPosition`, `playerYaw`, `hasCustomAvatar`).
+- Repeated outdoor props (grass clumps, ambient particles, lamp halos/pools) and indoor furniture use `THREE.InstancedMesh` to keep draw calls minimal.
 
 ## Directory & File Responsibilities
 
@@ -41,16 +42,16 @@ Campus-Route-3D-Game/
 │   ├── textures/
 │   │   └── comsats-satellite.jpg    # Stitched zoom-18 satellite mosaic (1280×2048 px)
 │   └── models/
-│       ├── comsats_campus.glb       # Real-world 3D COMSATS campus GLB (SRTM terrain, 82 buildings, 676 trees)
+│       ├── comsats_campus.glb       # 6.49 MB 30-mesh PBR COMSATS campus GLB (zoom-19 terrain, roads, buildings, trees)
 │       └── README.md                # Placement & export specs for player.glb / bike.glb / landmarks
 └── src/
-    ├── App.tsx                      # R3F <Canvas shadows>, ACES 1.05, Main Gate metadata spawn, <Physics>
+    ├── App.tsx                      # R3F <Canvas shadows>, ACES, Main Gate metadata spawn, <Physics>
     ├── vite-env.d.ts                # Vite client & virtual:campus-models module declarations
     ├── index.css                    # Tailwind v4 import + full-viewport no-scroll canvas styles
     ├── data/
     │   ├── README.md                # Documentation for cached OSM dataset
     │   ├── campusBounds.json        # Geographic bounds of comsats-satellite.jpg (projected dynamically)
-    │   ├── campusConfig.ts          # Centroid origin, player/bike physics, Time-of-Day & quality presets
+    │   ├── campusConfig.ts          # Centroid origin, player/bike physics, Time-of-Day, Weather & quality presets
     │   ├── campusMetadata.ts        # Strongly typed wrapper around campus_metadata.json
     │   ├── campus_metadata.json     # Real Main Gate spawn/yaw/look_at, SRTM elevation & 82 building coords
     │   ├── campusNpcs.ts            # Friendly campus NPC positions synced to campus_metadata.json
@@ -58,25 +59,30 @@ Campus-Route-3D-Game/
     │   ├── osmTypes.ts              # TypeScript schema for comsats-osm.json (incl. boundary & gates)
     │   └── comsats-osm.json         # Cached campus-only COMSATS Islamabad OSM road/polygon dataset
     ├── stores/
-    │   └── useGameStore.ts          # Global Zustand store (camera, player, time, interiors, bike, UI, MP, settings)
+    │   └── useGameStore.ts          # Global Zustand store (camera, player, time, weather, interiors, bike, UI, MP, settings)
     ├── world/
     │   ├── osmProjection.ts         # Calibrated lat/lon -> (x, z) meters, polygon & height helpers
-    │   ├── terrainHeight.ts         # Raycaster elevation sampler targeting terrain_satellite + React ready hook
-    │   ├── CampusGlbWorld.tsx       # Primary GLB world loader (trimesh colliders vs decorative visual split)
-    │   ├── CampusPortals.tsx        # Doorway E portals for named buildings snapped to sloped terrain
+    │   ├── terrainHeight.ts         # Walkable/lawn-only raycaster sampler + extracted GLB streetlamp positions
+    │   ├── windUniforms.ts          # Shared wind uniforms + Union-Find foliage wind shader helpers
+    │   ├── WindGrass.tsx            # Single InstancedMesh 3D wind-blown grass on OSM lawns (lawn-only raycast)
+    │   ├── WindTrees.tsx            # Advances wind uniforms + ambient pollen/leaves/rain instanced particles
+    │   ├── CampusGlbWorld.tsx       # 6.49 MB PBR GLB loader (anisotropy, wet roads, Dusk LED/facades, wind trees)
+    │   ├── CampusPortals.tsx        # Doorway E portals anchored to real OSM doors & metadata buildings
     │   ├── SurroundingTerrain.tsx   # Rolling Islamabad valley below GLB skirt + northern Margalla Hills
-    │   ├── CampusWorld.tsx          # Orchestrates GLB world, horizon, portals, NPCs, lamps, bike & mini-games
+    │   ├── CampusWorld.tsx          # Orchestrates GLB world, grass, trees, portals, NPCs, lamps, bike & mini-games
     │   ├── CustomLandmarks.tsx      # Auto-mounted custom .glb landmarks from AVAILABLE_MODEL_FILES
     │   ├── CampusNPCs.tsx           # 4 stylized idle campus NPCs snapped to sloped terrain
     │   ├── LandmarkLabels.tsx       # Toggleable matte landmark pills from campus_metadata.json (L)
-    │   ├── LightingSystem.tsx       # Sky, procedural <Environment> IBL, Y-tracking 2048px soft shadows
-    │   ├── DuskAmbience.tsx         # Lightweight architectural streetlamps snapped to sloped roads
+    │   ├── LightingSystem.tsx       # Sky, procedural IBL, ±65m texel-snapped shadows, fogExp2 & post-processing
+    │   ├── DuskAmbience.tsx         # Additive bulb halos & warm ground pools on the 56 GLB streetlamps
     │   ├── BikeModel.tsx            # Procedural campus bicycle + optional zero-404 bike.glb upgrade
     │   ├── BikeController.tsx       # Sloped bike summon (R), mount/dismount (E), arcade physics & wheel spin
     │   ├── Pathfinding.ts           # OSM road graph + binary-heap A* router & metadata-synced POIs
     │   ├── NavRoute3D.tsx           # Slope-following teal route ribbon, chevrons, gold beacon & arrival toast
-    │   ├── InteriorManager.tsx      # Closest-interactable [E] prompts for bike, portals, NPCs & sloped exits
-    │   └── PortalInteriorScene.tsx  # Furnished pocket interiors (CS lab, lecture hall, library, cafe, mosque)
+    │   ├── InteriorManager.tsx      # Closest-interactable [E] prompts, OsmIndoorPocket & template interiors
+    │   ├── OsmIndoorPocket.tsx      # Exact multi-floor OSM rooms/corridors/stairs/elevators pocket
+    │   ├── portalConstants.ts       # Shared portal room dimension & spawn/exit constants
+    │   └── PortalInteriorScene.tsx  # Upgraded furnished pocket interiors (CS lab, lecture hall, library, cafe, mosque)
     ├── audio/
     │   └── SoundEngine.ts           # Procedural Web Audio API SFX (beeps, chimes, ping, tag, fanfare)
     ├── player/

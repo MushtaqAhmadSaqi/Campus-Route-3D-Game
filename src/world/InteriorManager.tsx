@@ -1,19 +1,19 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { BIKE_CONFIG, PLAYER_CONFIG } from '../data/campusConfig';
+import { BIKE_CONFIG, PLAYER_CONFIG, PORTAL_POCKET_Y } from '../data/campusConfig';
 import { CAMPUS_NPCS, type CampusNpcSpec } from '../data/campusNpcs';
+import type { CampusOsmData } from '../data/osmTypes';
 import { playerRigState } from '../player/playerRigState';
 import { useGameStore, type InteractionPrompt } from '../stores/useGameStore';
 import type { PortalDoorSpec } from './CampusPortals';
 import type { ElevatorMarker } from './indoorGeometry';
-import {
-  PORTAL_EXIT_POS,
-  PORTAL_SPAWN_POS,
-  PortalInteriorScene,
-} from './PortalInteriorScene';
+import { OsmIndoorPocket } from './OsmIndoorPocket';
+import { PORTAL_EXIT_POS, PORTAL_SPAWN_POS } from './portalConstants';
+import { PortalInteriorScene } from './PortalInteriorScene';
 import { sampleGroundHeight } from './terrainHeight';
 
 interface InteriorManagerProps {
+  data: CampusOsmData;
   portals: PortalDoorSpec[];
   elevators: ElevatorMarker[];
 }
@@ -22,11 +22,33 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export function InteriorManager({ portals, elevators }: InteriorManagerProps) {
+export function InteriorManager({ data, portals, elevators }: InteriorManagerProps) {
   const activeInterior = useGameStore((s) => s.activeInterior);
   const lastPromptKey = useRef<string>('');
   const transitioningRef = useRef(false);
   const triggerInteractRef = useRef<() => void>(() => {});
+  const [pocketExitPos, setPocketExitPos] = useState<[number, number, number]>(PORTAL_EXIT_POS);
+  const [pocketElevators, setPocketElevators] = useState<ElevatorMarker[]>([]);
+  const pendingOsmTeleportRef = useRef(false);
+
+  const handleOsmReady = useCallback(
+    (payload: {
+      spawnPos: [number, number, number];
+      exitPos: [number, number, number];
+      elevators: ElevatorMarker[];
+    }) => {
+      setPocketExitPos(payload.exitPos);
+      setPocketElevators(payload.elevators);
+      if (pendingOsmTeleportRef.current) {
+        pendingOsmTeleportRef.current = false;
+        playerRigState.pendingTeleport = {
+          position: payload.spawnPos,
+          yaw: 0,
+        };
+      }
+    },
+    []
+  );
 
   const executeInteract = async (prompt: InteractionPrompt | null) => {
     if (transitioningRef.current) return;
@@ -58,8 +80,9 @@ export function InteriorManager({ portals, elevators }: InteriorManagerProps) {
       transitioningRef.current = true;
       store.setPortalFadeOpacity(0.65);
       await sleep(120);
+      const baseY = elevator.minY < -40 ? PORTAL_POCKET_Y : 0;
       playerRigState.pendingTeleport = {
-        position: [elevator.x, nextFloor * PLAYER_CONFIG.floorHeight + 1.05, elevator.z],
+        position: [elevator.x, baseY + nextFloor * PLAYER_CONFIG.floorHeight + 1.05, elevator.z],
       };
       await sleep(160);
       store.setPortalFadeOpacity(0);
@@ -78,19 +101,28 @@ export function InteriorManager({ portals, elevators }: InteriorManagerProps) {
 
       store.setPortalFadeOpacity(1);
       await sleep(220);
+
+      if (portal.useOsmIndoor) {
+        pendingOsmTeleportRef.current = true;
+      } else {
+        setPocketExitPos(PORTAL_EXIT_POS);
+        setPocketElevators([]);
+        playerRigState.pendingTeleport = {
+          position: PORTAL_SPAWN_POS,
+          yaw: 0,
+        };
+      }
+
       store.enterPortalInterior({
         buildingId: portal.buildingId,
         buildingName: portal.buildingName,
         template: portal.template,
         returnPosition,
         returnYaw,
+        useOsmIndoor: portal.useOsmIndoor,
       });
       store.setIndoorStatus(true, portal.buildingName);
-      playerRigState.pendingTeleport = {
-        position: PORTAL_SPAWN_POS,
-        yaw: 0,
-      };
-      await sleep(220);
+      await sleep(240);
       store.setPortalFadeOpacity(0);
       transitioningRef.current = false;
       return;
@@ -102,6 +134,8 @@ export function InteriorManager({ portals, elevators }: InteriorManagerProps) {
       store.setPortalFadeOpacity(1);
       await sleep(220);
       store.exitPortalInterior();
+      setPocketElevators([]);
+      setPocketExitPos(PORTAL_EXIT_POS);
       store.setIndoorStatus(false, null);
       playerRigState.pendingTeleport = {
         position: ret.returnPosition,
@@ -137,14 +171,36 @@ export function InteriorManager({ portals, elevators }: InteriorManagerProps) {
         detail: 'Park bike here',
       };
     } else if (store.activeInterior) {
-      const dx = pos.x - PORTAL_EXIT_POS[0];
-      const dz = pos.z - PORTAL_EXIT_POS[2];
-      if (Math.hypot(dx, dz) < 2.6 && pos.y < -40) {
+      const activeExit = store.activeInterior.useOsmIndoor ? pocketExitPos : PORTAL_EXIT_POS;
+      const dx = pos.x - activeExit[0];
+      const dz = pos.z - activeExit[2];
+      let bestIndoorDist = Infinity;
+
+      if (Math.hypot(dx, dz) < 2.8 && pos.y < -40) {
+        bestIndoorDist = Math.hypot(dx, dz);
         nextPrompt = {
           kind: 'portal-exit',
           label: `Exit ${store.activeInterior.buildingName}`,
           detail: 'Return to campus',
         };
+      }
+
+      // Support working multi-floor elevators inside OSM indoor pockets
+      for (const el of pocketElevators) {
+        const d = Math.hypot(pos.x - el.x, pos.z - el.z);
+        if (d < 2.4 && d < bestIndoorDist && pos.y >= el.minY - 0.5 && pos.y <= el.maxY + 1.0) {
+          bestIndoorDist = d;
+          const curFloor = Math.max(0, Math.round((pos.y - PORTAL_POCKET_Y) / PLAYER_CONFIG.floorHeight));
+          const sorted = [...el.levels].sort((a, b) => a - b);
+          const nextIdx = (sorted.indexOf(curFloor) + 1) % sorted.length;
+          const nextFloor = sorted[nextIdx >= 0 ? nextIdx : 0];
+          nextPrompt = {
+            kind: 'elevator',
+            label: `${el.name} (Floor ${curFloor} → ${nextFloor})`,
+            detail: `Press E or keys ${sorted.join(', ')}`,
+            payload: { elevator: el, nextFloor },
+          };
+        }
       }
     } else {
       let bestDist = Infinity;
@@ -202,7 +258,9 @@ export function InteriorManager({ portals, elevators }: InteriorManagerProps) {
           nextPrompt = {
             kind: 'portal-enter',
             label: `Enter ${p.buildingName}`,
-            detail: 'Portal interior',
+            detail: p.useOsmIndoor
+              ? `${p.osmRoomCount} OSM Rooms · Stairs & Elevator`
+              : 'Furnished interior',
             payload: p,
           };
         }
@@ -243,8 +301,9 @@ export function InteriorManager({ portals, elevators }: InteriorManagerProps) {
         };
         const target = Number(e.key);
         if (elevator.levels.includes(target)) {
+          const baseY = elevator.minY < -40 ? PORTAL_POCKET_Y : 0;
           playerRigState.pendingTeleport = {
-            position: [elevator.x, target * PLAYER_CONFIG.floorHeight + 1.05, elevator.z],
+            position: [elevator.x, baseY + target * PLAYER_CONFIG.floorHeight + 1.05, elevator.z],
           };
         }
         return;
@@ -260,6 +319,16 @@ export function InteriorManager({ portals, elevators }: InteriorManagerProps) {
   }, []);
 
   if (!activeInterior) return null;
+  if (activeInterior.useOsmIndoor) {
+    return (
+      <OsmIndoorPocket
+        data={data}
+        buildingId={activeInterior.buildingId}
+        buildingName={activeInterior.buildingName}
+        onReady={handleOsmReady}
+      />
+    );
+  }
   return (
     <PortalInteriorScene
       buildingName={activeInterior.buildingName}

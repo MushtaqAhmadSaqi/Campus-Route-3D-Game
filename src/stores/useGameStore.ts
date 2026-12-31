@@ -1,8 +1,10 @@
 import { create } from 'zustand';
 import {
   TIME_OF_DAY_ORDER,
+  WEATHER_ORDER,
   type GraphicsQuality,
   type TimeOfDay,
+  type WeatherMode,
 } from '../data/campusConfig';
 import type { PlayerAnimationState } from '../player/playerRigState';
 
@@ -26,6 +28,7 @@ export interface ActivePortalInterior {
   template: PortalTemplate;
   returnPosition: [number, number, number];
   returnYaw: number;
+  useOsmIndoor?: boolean;
 }
 
 export interface InteractionPrompt {
@@ -235,6 +238,10 @@ interface GameStore {
   setTimeOfDay: (time: TimeOfDay) => void;
   cycleTimeOfDay: () => void;
 
+  weather: WeatherMode;
+  setWeather: (weather: WeatherMode) => void;
+  cycleWeather: () => void;
+
   activeInterior: ActivePortalInterior | null;
   enterPortalInterior: (interior: ActivePortalInterior) => void;
   exitPortalInterior: () => void;
@@ -345,6 +352,15 @@ export const useGameStore = create<GameStore>((set) => ({
       const idx = TIME_OF_DAY_ORDER.indexOf(s.timeOfDay);
       const next = TIME_OF_DAY_ORDER[(idx + 1) % TIME_OF_DAY_ORDER.length];
       return { timeOfDay: next };
+    }),
+
+  weather: 'clear',
+  setWeather: (weather) => set({ weather }),
+  cycleWeather: () =>
+    set((s) => {
+      const idx = WEATHER_ORDER.indexOf(s.weather);
+      const next = WEATHER_ORDER[(idx + 1) % WEATHER_ORDER.length];
+      return { weather: next };
     }),
 
   activeInterior: null,

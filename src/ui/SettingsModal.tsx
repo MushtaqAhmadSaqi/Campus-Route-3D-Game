@@ -1,5 +1,7 @@
 import {
   QUALITY_PRESETS,
+  WEATHER_ORDER,
+  WEATHER_PRESETS,
   type GraphicsQuality,
 } from '../data/campusConfig';
 import { playerRigState } from '../player/playerRigState';
@@ -25,6 +27,8 @@ export function SettingsModal({ spawnPosition, spawnYaw }: SettingsModalProps) {
   const setSettingsOpen = useGameStore((s) => s.setSettingsOpen);
   const graphicsQuality = useGameStore((s) => s.graphicsQuality);
   const setGraphicsQuality = useGameStore((s) => s.setGraphicsQuality);
+  const weather = useGameStore((s) => s.weather);
+  const setWeather = useGameStore((s) => s.setWeather);
   const soundMuted = useGameStore((s) => s.soundMuted);
   const toggleSoundMuted = useGameStore((s) => s.toggleSoundMuted);
   const mouseSensitivity = useGameStore((s) => s.mouseSensitivity);
@@ -58,7 +62,7 @@ export function SettingsModal({ spawnPosition, spawnYaw }: SettingsModalProps) {
           <div>
             <h2 className="text-base font-bold tracking-wide">Settings</h2>
             <p className="text-xs text-slate-400">
-              Performance, controls & audio preferences
+              Performance, weather, controls & audio preferences
             </p>
           </div>
           <button
@@ -96,8 +100,34 @@ export function SettingsModal({ spawnPosition, spawnYaw }: SettingsModalProps) {
               ))}
             </div>
             <p className="mt-1.5 text-[10px] text-slate-400">
-              Adjusts DPR, shadow map resolution, fog draw distance, and tree/prop density.
+              Adjusts DPR, follow-shadow resolution, post-processing Bloom/ACES, particles, and 3D grass density.
             </p>
+          </div>
+
+          {/* Weather */}
+          <div>
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-slate-200">Campus Weather [G]</span>
+              <span className="text-[11px] text-cyan-300">
+                {WEATHER_PRESETS[weather].label}
+              </span>
+            </div>
+            <div className="mt-2 grid grid-cols-3 gap-1.5">
+              {WEATHER_ORDER.map((w) => (
+                <button
+                  key={w}
+                  type="button"
+                  onClick={() => setWeather(w)}
+                  className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                    weather === w
+                      ? 'border-cyan-400/70 bg-cyan-500/25 text-cyan-100'
+                      : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                  }`}
+                >
+                  {WEATHER_PRESETS[w].label}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Audio Mute */}

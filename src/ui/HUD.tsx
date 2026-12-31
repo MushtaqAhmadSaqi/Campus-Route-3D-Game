@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BIKE_CONFIG, TIME_OF_DAY_PRESETS } from '../data/campusConfig';
+import { BIKE_CONFIG, TIME_OF_DAY_PRESETS, WEATHER_PRESETS } from '../data/campusConfig';
 import type { CampusOsmData } from '../data/osmTypes';
 import { MiniGameHUD } from '../games/MiniGameHUD';
 import { playerRigState, type PlayerAnimationState } from '../player/playerRigState';
@@ -72,6 +72,9 @@ function FpsCounter() {
 export function HUD({ data }: HUDProps) {
   const cameraMode = useGameStore((s) => s.cameraMode);
   const timeOfDay = useGameStore((s) => s.timeOfDay);
+  const cycleTimeOfDay = useGameStore((s) => s.cycleTimeOfDay);
+  const weather = useGameStore((s) => s.weather);
+  const cycleWeather = useGameStore((s) => s.cycleWeather);
   const isIndoors = useGameStore((s) => s.isIndoors);
   const currentIndoorLabel = useGameStore((s) => s.currentIndoorLabel);
   const hudVisible = useGameStore((s) => s.hudVisible);
@@ -110,6 +113,7 @@ export function HUD({ data }: HUDProps) {
   }, [toast, clearToast]);
 
   const timeLabel = TIME_OF_DAY_PRESETS[timeOfDay].label;
+  const weatherLabel = WEATHER_PRESETS[weather].label;
   const animLabel =
     playerAnimState.charAt(0).toUpperCase() + playerAnimState.slice(1);
   const speedPct = Math.min(100, Math.round((bikeState.speedKmh / MAX_BIKE_KMH) * 100));
@@ -168,9 +172,22 @@ export function HUD({ data }: HUDProps) {
                 <span className="rounded bg-white/10 px-1.5 py-0.5 text-slate-300">
                   {hasCustomAvatar ? 'Custom GLB' : 'Humanoid'}
                 </span>
-                <span className="rounded bg-white/10 px-1.5 py-0.5 text-amber-200">
+                <button
+                  type="button"
+                  onClick={cycleTimeOfDay}
+                  className="pointer-events-auto rounded bg-white/10 px-1.5 py-0.5 text-amber-200 transition hover:bg-white/20"
+                  title="Cycle Time of Day [T]"
+                >
                   [T] {timeLabel}
-                </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={cycleWeather}
+                  className="pointer-events-auto rounded bg-white/10 px-1.5 py-0.5 text-cyan-200 transition hover:bg-white/20"
+                  title="Cycle Weather [G]"
+                >
+                  [G] {weatherLabel}
+                </button>
                 <span className="rounded bg-white/10 px-1.5 py-0.5 text-sky-200">
                   Labels {labelsVisible ? 'ON' : 'OFF'}
                 </span>

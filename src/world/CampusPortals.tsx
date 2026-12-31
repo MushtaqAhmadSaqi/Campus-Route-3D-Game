@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { campusMetadata, numericOsmId } from '../data/campusMetadata';
 import type { CampusOsmData } from '../data/osmTypes';
 import type { PortalTemplate } from '../stores/useGameStore';
+import { getOsmIndoorBuildingCounts } from './indoorGeometry';
 import {
   latLonToWorldMeters,
   pointToSegmentProjection,
@@ -21,6 +22,8 @@ export interface PortalDoorSpec {
   normalX: number;
   normalZ: number;
   yaw: number;
+  useOsmIndoor: boolean;
+  osmRoomCount: number;
 }
 
 interface CampusPortalsProps {
@@ -67,9 +70,9 @@ function templateForBuilding(name: string, bType: string): PortalTemplate {
 }
 
 /**
- * Places furnished-interior doorway `E` portals outside major named COMSATS
- * buildings using `campus_metadata.json` + OSM wall footprints, snapped
- * cleanly onto the sloped `terrain_satellite` mesh from `comsats_campus.glb`.
+ * Places doorway `E` portals outside major named COMSATS buildings using
+ * `campus_metadata.json`, real OSM `indoor.doors`, and OSM wall footprints,
+ * snapped cleanly onto the sloped walkable meshes of `comsats_campus.glb`.
  */
 export function CampusPortals({ data, onPortalsReady }: CampusPortalsProps) {
   const terrainVersion = useTerrainReadyVersion();
@@ -77,6 +80,10 @@ export function CampusPortals({ data, onPortalsReady }: CampusPortalsProps) {
   const portals = useMemo<PortalDoorSpec[]>(() => {
     void terrainVersion;
     const osmById = new Map(data.buildings.map((b) => [b.id, b]));
+    const osmRoomCounts = getOsmIndoorBuildingCounts(data);
+    const level0Doors = data.indoor.doors
+      .filter((d) => (d.kind === 'entrance' || d.kind === 'door') && (d.level ?? 0) === 0)
+      .map((d) => latLonToWorldMeters(d.lat, d.lon));
     const roadPoints = data.roads
       .filter((r) => !r.isSteps && r.points.length > 0)
       .flatMap((r) => r.points.map(([lat, lon]) => latLonToWorldMeters(lat, lon)));
@@ -90,6 +97,9 @@ export function CampusPortals({ data, onPortalsReady }: CampusPortalsProps) {
 
       const numericId = numericOsmId(mb.osm_id);
       const osmB = numericId !== null ? osmById.get(numericId) : undefined;
+      const osmRoomCount = numericId !== null ? (osmRoomCounts.get(numericId) ?? 0) : 0;
+      const useOsmIndoor = osmRoomCount > 0 && Boolean(osmB?.hasOsmIndoor);
+
       let px = mb.position[0];
       let pz = mb.position[2];
       let nx = 0;
@@ -99,19 +109,37 @@ export function CampusPortals({ data, onPortalsReady }: CampusPortalsProps) {
         const pts = polygonToXZ(osmB.polygon);
         if (pts.length >= 3) {
           const centroid = polygonCentroidXZ(pts);
-          const rawTarget = osmB.entrancePoint
-            ? latLonToWorldMeters(osmB.entrancePoint[0], osmB.entrancePoint[1])
-            : centroid;
 
-          let bestX = rawTarget[0];
-          let bestZ = rawTarget[1];
+          // Prefer real OSM ground-floor entrance/door nodes within 2.5m of building wall
+          let bestX = centroid[0];
+          let bestZ = centroid[1];
           let bestDist = Infinity;
-          for (let i = 0; i < pts.length; i++) {
-            const proj = pointToSegmentProjection(rawTarget, pts[i], pts[(i + 1) % pts.length]);
-            if (proj.dist < bestDist) {
-              bestDist = proj.dist;
-              bestX = proj.closest[0];
-              bestZ = proj.closest[1];
+          let matchedDoor = false;
+
+          for (const doorPt of level0Doors) {
+            for (let i = 0; i < pts.length; i++) {
+              const proj = pointToSegmentProjection(doorPt, pts[i], pts[(i + 1) % pts.length]);
+              if (proj.dist <= 2.5 && proj.dist < bestDist) {
+                bestDist = proj.dist;
+                bestX = proj.closest[0];
+                bestZ = proj.closest[1];
+                matchedDoor = true;
+              }
+            }
+          }
+
+          if (!matchedDoor) {
+            const rawTarget = osmB.entrancePoint
+              ? latLonToWorldMeters(osmB.entrancePoint[0], osmB.entrancePoint[1])
+              : centroid;
+            bestDist = Infinity;
+            for (let i = 0; i < pts.length; i++) {
+              const proj = pointToSegmentProjection(rawTarget, pts[i], pts[(i + 1) % pts.length]);
+              if (proj.dist < bestDist) {
+                bestDist = proj.dist;
+                bestX = proj.closest[0];
+                bestZ = proj.closest[1];
+              }
             }
           }
 
@@ -154,6 +182,8 @@ export function CampusPortals({ data, onPortalsReady }: CampusPortalsProps) {
         normalX: nx,
         normalZ: nz,
         yaw: Math.atan2(nx, nz),
+        useOsmIndoor,
+        osmRoomCount,
       });
     }
 
@@ -171,11 +201,11 @@ export function CampusPortals({ data, onPortalsReady }: CampusPortalsProps) {
           <mesh rotation={[-Math.PI / 2, 0, 0]}>
             <ringGeometry args={[0.72, 0.94, 28]} />
             <meshStandardMaterial
-              color="#d4b15f"
-              emissive="#b48a34"
-              emissiveIntensity={0.45}
+              color={p.useOsmIndoor ? '#38bdf8' : '#d4b15f'}
+              emissive={p.useOsmIndoor ? '#0284c7' : '#b48a34'}
+              emissiveIntensity={p.useOsmIndoor ? 0.85 : 0.48}
               transparent
-              opacity={0.82}
+              opacity={0.85}
               side={THREE.DoubleSide}
               polygonOffset
               polygonOffsetFactor={-2}
@@ -186,10 +216,10 @@ export function CampusPortals({ data, onPortalsReady }: CampusPortalsProps) {
             <boxGeometry args={[1.55, 2.24, 0.09]} />
             <meshStandardMaterial
               color="#1e3a4c"
-              roughness={0.16}
-              metalness={0.62}
+              roughness={0.14}
+              metalness={0.68}
               transparent
-              opacity={0.28}
+              opacity={0.3}
             />
           </mesh>
         </group>

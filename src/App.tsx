@@ -27,12 +27,14 @@ export function App() {
   // Exact COMSATS Main Gate (Gate 1) spawn & inward heading from campus_metadata.json
   const spawn = useMemo(() => {
     const mg = campusMetadata.main_gate;
+    const inwardOffset = 10.5;
+    const [ix, , iz] = mg.inward_direction;
     return {
-      position: [mg.position[0], mg.position[1] + 1.15, mg.position[2]] as [
-        number,
-        number,
-        number,
-      ],
+      position: [
+        mg.position[0] + ix * inwardOffset,
+        mg.position[1] + 1.45,
+        mg.position[2] + iz * inwardOffset,
+      ] as [number, number, number],
       yaw: mg.yaw_rad,
     };
   }, []);
@@ -43,7 +45,7 @@ export function App() {
         shadows
         dpr={preset.dpr}
         camera={{
-          fov: 55,
+          fov: 58,
           near: 0.15,
           far: 2500,
           position: [

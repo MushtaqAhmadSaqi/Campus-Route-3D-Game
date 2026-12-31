@@ -21,6 +21,10 @@ export interface BikeRigState {
 export interface LightingRigState {
   /** Smooth 0 (day) -> ~0.32 (golden-hour) -> 1 (dusk) factor read in useFrame */
   duskFactor: number;
+  windStrength: number;
+  rainFactor: number;
+  windDirX: number;
+  windDirZ: number;
 }
 
 export interface TouchInputState {
@@ -87,6 +91,10 @@ export const playerRigState: PlayerRigState = {
   },
   lighting: {
     duskFactor: 0,
+    windStrength: 0.55,
+    rainFactor: 0,
+    windDirX: 0.78,
+    windDirZ: 0.625,
   },
   touchInput: {
     moveX: 0,

@@ -145,6 +145,7 @@ export function PlayerController({
       else if (e.code === 'KeyH') store.toggleHud();
       else if (e.code === 'KeyL') store.toggleLabels();
       else if (e.code === 'KeyT') store.cycleTimeOfDay();
+      else if (e.code === 'KeyG') store.cycleWeather();
       else if (e.code === 'KeyR') playerRigState.bike.pendingAction = 'summon';
       else if (e.code === 'KeyN') {
         if (store.multiplayer.status !== 'connected') {

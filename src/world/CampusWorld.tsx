@@ -14,16 +14,18 @@ import { InteriorManager } from './InteriorManager';
 import { LandmarkLabels } from './LandmarkLabels';
 import { NavRoute3D } from './NavRoute3D';
 import { SurroundingTerrain } from './SurroundingTerrain';
+import { WindGrass } from './WindGrass';
+import { WindTrees } from './WindTrees';
 
 interface CampusWorldProps {
   data: CampusOsmData;
 }
 
 /**
- * Primary COMSATS University Islamabad 3D world powered by the real-world
- * `public/models/comsats_campus.glb` (SRTM sloped terrain + 82 buildings +
- * Mosque + Main Gate + perimeter wall + 676 trees). Old flat procedural
- * ground/building builders are unmounted to prevent any overlap or z-fighting.
+ * Primary COMSATS University Islamabad 3D world powered by the upgraded
+ * 6.49 MB `public/models/comsats_campus.glb` (30 PBR meshes/materials),
+ * synchronized wind-blown 3D grass/trees, ambient pollen/rain, Dusk LED glow,
+ * and seamless OSM + furnished portal interiors.
  */
 export function CampusWorld({ data }: CampusWorldProps) {
   const [portals, setPortals] = useState<PortalDoorSpec[]>([]);
@@ -36,6 +38,8 @@ export function CampusWorld({ data }: CampusWorldProps) {
     <group name="campus-world">
       <SurroundingTerrain data={data} />
       <CampusGlbWorld />
+      <WindGrass data={data} />
+      <WindTrees />
       <CampusPortals data={data} onPortalsReady={handlePortalsReady} />
       <CustomLandmarks />
       <DuskAmbience data={data} />
@@ -47,7 +51,7 @@ export function CampusWorld({ data }: CampusWorldProps) {
       <ScavengerHunt data={data} />
       <MultiplayerManager />
       <LandmarkLabels />
-      <InteriorManager portals={portals} elevators={[]} />
+      <InteriorManager data={data} portals={portals} elevators={[]} />
     </group>
   );
 }

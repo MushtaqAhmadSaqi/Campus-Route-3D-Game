@@ -1,10 +1,13 @@
 import { useEffect, useRef, type ComponentRef } from 'react';
 import { Environment, Lightformer, Sky } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
+import { Bloom, EffectComposer, ToneMapping, Vignette } from '@react-three/postprocessing';
+import { ToneMappingMode } from 'postprocessing';
 import * as THREE from 'three';
 import {
   QUALITY_PRESETS,
   TIME_OF_DAY_PRESETS,
+  WEATHER_PRESETS,
   type TimeOfDay,
 } from '../data/campusConfig';
 import { playerRigState } from '../player/playerRigState';
@@ -17,7 +20,10 @@ const DUSK_FACTOR_BY_TIME: Record<TimeOfDay, number> = {
   dusk: 1,
 };
 
-const SHADOW_FRUSTUM_HALF = 85;
+const SHADOW_FRUSTUM_HALF = 65;
+const WORLD_UP = new THREE.Vector3(0, 1, 0);
+const OVERCAST_DAY = new THREE.Color('#7c8b9c');
+const OVERCAST_DUSK = new THREE.Color('#1d2436');
 
 interface SkyLikeMesh {
   material?: THREE.ShaderMaterial;
@@ -33,7 +39,7 @@ export function LightingSystem() {
   const hemiRef = useRef<THREE.HemisphereLight>(null);
   const indoorBounceRef = useRef<THREE.PointLight>(null);
   const bgColorRef = useRef<THREE.Color>(null);
-  const fogRef = useRef<THREE.Fog>(null);
+  const fogRef = useRef<THREE.FogExp2>(null);
   const skyRef = useRef<ComponentRef<typeof Sky>>(null);
 
   const sunOffsetRef = useRef(new THREE.Vector3(...initialPreset.sunPosition));
@@ -46,9 +52,14 @@ export function LightingSystem() {
   const targetHemiGroundRef = useRef(new THREE.Color(initialPreset.hemiGroundColor));
   const fogColorRef = useRef(new THREE.Color(initialPreset.fogColor));
   const targetFogColorRef = useRef(new THREE.Color(initialPreset.fogColor));
+  const overcastTargetRef = useRef(new THREE.Color());
   const turbidityRef = useRef(initialPreset.skyTurbidity);
   const rayleighRef = useRef(initialPreset.skyRayleigh);
   const sunDirNormRef = useRef(new THREE.Vector3());
+  const lightFwdRef = useRef(new THREE.Vector3());
+  const lightRightRef = useRef(new THREE.Vector3());
+  const lightUpRef = useRef(new THREE.Vector3());
+  const snappedTargetRef = useRef(new THREE.Vector3());
 
   // Reconfigure shadow map resolution cleanly whenever graphics quality changes
   useEffect(() => {
@@ -67,12 +78,45 @@ export function LightingSystem() {
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
-    const { isIndoors, timeOfDay, graphicsQuality: curQuality } = useGameStore.getState();
+    const {
+      isIndoors,
+      timeOfDay,
+      weather,
+      graphicsQuality: curQuality,
+    } = useGameStore.getState();
     const preset = TIME_OF_DAY_PRESETS[timeOfDay];
+    const wPreset = WEATHER_PRESETS[weather];
     const qPreset = QUALITY_PRESETS[curQuality];
+    const desiredToneMapping = qPreset.postProcessing
+      ? THREE.NoToneMapping
+      : THREE.ACESFilmicToneMapping;
+    if (state.gl.toneMapping !== desiredToneMapping) {
+      state.gl.toneMapping = desiredToneMapping;
+    }
     const targetPos = playerRigState.position;
-    const todBlend = 1 - Math.exp(-3.2 * dt);
+    const todBlend = 1 - Math.exp(-3.0 * dt);
+    const weatherBlend = 1 - Math.exp(-2.0 * dt);
     const indoorBlend = 1 - Math.exp(-4.5 * dt);
+
+    // Smoothly blend wind & rain factors shared across grass, trees, roads, and particles
+    playerRigState.lighting.windStrength = THREE.MathUtils.lerp(
+      playerRigState.lighting.windStrength,
+      wPreset.windStrength,
+      weatherBlend
+    );
+    playerRigState.lighting.rainFactor = THREE.MathUtils.lerp(
+      playerRigState.lighting.rainFactor,
+      wPreset.rainFactor,
+      weatherBlend
+    );
+    playerRigState.lighting.duskFactor = THREE.MathUtils.lerp(
+      playerRigState.lighting.duskFactor,
+      DUSK_FACTOR_BY_TIME[timeOfDay],
+      todBlend
+    );
+
+    const duskFactor = playerRigState.lighting.duskFactor;
+    const rainFactor = playerRigState.lighting.rainFactor;
 
     targetSunOffsetRef.current.set(
       preset.sunPosition[0],
@@ -91,11 +135,14 @@ export function LightingSystem() {
     hemiGroundColorRef.current.lerp(targetHemiGroundRef.current, todBlend);
 
     targetFogColorRef.current.set(preset.fogColor);
+    overcastTargetRef.current.copy(OVERCAST_DAY).lerp(OVERCAST_DUSK, duskFactor);
+    targetFogColorRef.current.lerp(overcastTargetRef.current, wPreset.overcastTint);
     fogColorRef.current.lerp(targetFogColorRef.current, todBlend);
 
+    const targetTurbidity = preset.skyTurbidity + wPreset.skyTurbidityAdd;
     turbidityRef.current = THREE.MathUtils.lerp(
       turbidityRef.current,
-      preset.skyTurbidity,
+      targetTurbidity,
       todBlend
     );
     rayleighRef.current = THREE.MathUtils.lerp(
@@ -104,19 +151,19 @@ export function LightingSystem() {
       todBlend
     );
 
-    playerRigState.lighting.duskFactor = THREE.MathUtils.lerp(
-      playerRigState.lighting.duskFactor,
-      DUSK_FACTOR_BY_TIME[timeOfDay],
-      todBlend
-    );
-
     if (bgColorRef.current) {
       bgColorRef.current.copy(fogColorRef.current);
     }
     if (fogRef.current) {
       fogRef.current.color.copy(fogColorRef.current);
-      fogRef.current.near = THREE.MathUtils.lerp(fogRef.current.near, qPreset.fogNear, todBlend);
-      fogRef.current.far = THREE.MathUtils.lerp(fogRef.current.far, qPreset.fogFar, todBlend);
+      const targetDensity = isIndoors
+        ? 0.00005
+        : preset.fogDensity * qPreset.fogDensityScale * wPreset.fogDensityMult;
+      fogRef.current.density = THREE.MathUtils.lerp(
+        fogRef.current.density,
+        targetDensity,
+        isIndoors ? indoorBlend : todBlend
+      );
     }
 
     const skyObj = skyRef.current as unknown as SkyLikeMesh | null;
@@ -131,29 +178,47 @@ export function LightingSystem() {
     }
 
     if (sunRef.current) {
-      // Texel-snap shadow target so architectural shadows never swim during movement
+      // Light-space texel snapping so ±65m follow shadows never shimmer on sloped terrain
+      lightFwdRef.current.copy(sunOffsetRef.current).normalize();
+      lightRightRef.current.crossVectors(WORLD_UP, lightFwdRef.current);
+      if (lightRightRef.current.lengthSq() < 1e-5) {
+        lightRightRef.current.set(1, 0, 0);
+      } else {
+        lightRightRef.current.normalize();
+      }
+      lightUpRef.current.crossVectors(lightFwdRef.current, lightRightRef.current).normalize();
+
       const worldPerTexel = (SHADOW_FRUSTUM_HALF * 2) / qPreset.shadowMapSize;
-      const snapX = Math.round(targetPos.x / worldPerTexel) * worldPerTexel;
-      const snapZ = Math.round(targetPos.z / worldPerTexel) * worldPerTexel;
-      sunRef.current.position.set(
-        snapX + sunOffsetRef.current.x,
-        targetPos.y + sunOffsetRef.current.y,
-        snapZ + sunOffsetRef.current.z
-      );
-      sunRef.current.target.position.set(snapX, targetPos.y, snapZ);
+      const projR = targetPos.dot(lightRightRef.current);
+      const projU = targetPos.dot(lightUpRef.current);
+      const projF = targetPos.dot(lightFwdRef.current);
+      const snapR = Math.round(projR / worldPerTexel) * worldPerTexel;
+      const snapU = Math.round(projU / worldPerTexel) * worldPerTexel;
+
+      snappedTargetRef.current
+        .set(0, 0, 0)
+        .addScaledVector(lightRightRef.current, snapR)
+        .addScaledVector(lightUpRef.current, snapU)
+        .addScaledVector(lightFwdRef.current, projF);
+
+      sunRef.current.position.copy(snappedTargetRef.current).add(sunOffsetRef.current);
+      sunRef.current.target.position.copy(snappedTargetRef.current);
       sunRef.current.target.updateMatrixWorld();
       sunRef.current.color.copy(sunColorRef.current);
+
+      const weatherDim = THREE.MathUtils.lerp(1, wPreset.sunDim, rainFactor * 0.9 + 0.1 * (wPreset.sunDim < 1 ? 1 : 0));
+      const targetSunInt = (isIndoors ? preset.sunIntensity * 0.25 : preset.sunIntensity) * weatherDim;
       sunRef.current.intensity = THREE.MathUtils.lerp(
         sunRef.current.intensity,
-        isIndoors ? preset.sunIntensity * 0.35 : preset.sunIntensity,
+        targetSunInt,
         indoorBlend
       );
     }
 
     if (ambRef.current) {
       const targetAmb = isIndoors
-        ? Math.max(0.7, preset.ambientIntensity * 1.9)
-        : preset.ambientIntensity;
+        ? Math.max(0.72, preset.ambientIntensity * 2.0)
+        : preset.ambientIntensity + rainFactor * 0.1;
       ambRef.current.intensity = THREE.MathUtils.lerp(
         ambRef.current.intensity,
         targetAmb,
@@ -165,7 +230,7 @@ export function LightingSystem() {
       hemiRef.current.color.copy(hemiSkyColorRef.current);
       hemiRef.current.groundColor.copy(hemiGroundColorRef.current);
       const targetHemi = isIndoors
-        ? Math.max(0.9, preset.hemiIntensity * 1.2)
+        ? Math.max(0.85, preset.hemiIntensity * 1.15)
         : preset.hemiIntensity;
       hemiRef.current.intensity = THREE.MathUtils.lerp(
         hemiRef.current.intensity,
@@ -182,14 +247,14 @@ export function LightingSystem() {
       );
       indoorBounceRef.current.intensity = THREE.MathUtils.lerp(
         indoorBounceRef.current.intensity,
-        isIndoors ? 11 : 0,
+        isIndoors ? 9.5 : 0,
         indoorBlend
       );
     }
 
     const targetExposure = isIndoors
-      ? Math.min(1.22, preset.exposure * 1.15)
-      : preset.exposure;
+      ? Math.min(1.18, preset.exposure * 1.12)
+      : preset.exposure - rainFactor * 0.04;
     state.gl.toneMappingExposure = THREE.MathUtils.lerp(
       state.gl.toneMappingExposure,
       targetExposure,
@@ -200,10 +265,10 @@ export function LightingSystem() {
   return (
     <>
       <color ref={bgColorRef} attach="background" args={[initialPreset.fogColor]} />
-      <fog
+      <fogExp2
         ref={fogRef}
         attach="fog"
-        args={[initialPreset.fogColor, qualityPreset.fogNear, qualityPreset.fogFar]}
+        args={[initialPreset.fogColor, initialPreset.fogDensity]}
       />
 
       <Sky
@@ -212,41 +277,57 @@ export function LightingSystem() {
         sunPosition={initialPreset.sunPosition}
         turbidity={initialPreset.skyTurbidity}
         rayleigh={initialPreset.skyRayleigh}
-        mieCoefficient={0.005}
+        mieCoefficient={0.0055}
         mieDirectionalG={0.82}
       />
 
-      {/* Zero-network procedural IBL sky environment so reflective windows & metal catch sky light */}
-      <Environment resolution={256} frames={1} environmentIntensity={0.72}>
+      {/* Zero-network procedural urban-sky IBL environment so glass & wet roads reflect sky light */}
+      <Environment resolution={256} frames={1} environmentIntensity={0.45}>
         <Lightformer
           form="rect"
-          intensity={1.5}
+          intensity={1.65}
           color="#a8ccf5"
-          position={[0, 12, 0]}
+          position={[0, 14, 0]}
           rotation={[Math.PI / 2, 0, 0]}
-          scale={[32, 32, 1]}
+          scale={[34, 34, 1]}
         />
         <Lightformer
           form="ring"
-          intensity={1.15}
-          color="#dde8f2"
-          position={[0, 3, -14]}
-          scale={[24, 8, 1]}
+          intensity={1.25}
+          color="#dfe9f5"
+          position={[0, 3.5, -16]}
+          scale={[28, 9, 1]}
         />
         <Lightformer
           form="circle"
-          intensity={3.0}
+          intensity={3.2}
           color="#fff1d6"
           position={[14, 9, 10]}
-          scale={5}
+          scale={5.5}
         />
         <Lightformer
           form="rect"
-          intensity={0.55}
-          color="#6c6957"
+          intensity={0.45}
+          color="#787266"
           position={[0, -6, 0]}
           rotation={[-Math.PI / 2, 0, 0]}
           scale={[36, 36, 1]}
+        />
+        <Lightformer
+          form="rect"
+          intensity={0.6}
+          color="#c8bfb0"
+          position={[-16, 2, 0]}
+          rotation={[0, Math.PI / 2, 0]}
+          scale={[24, 6, 1]}
+        />
+        <Lightformer
+          form="rect"
+          intensity={0.6}
+          color="#c5d0dc"
+          position={[16, 2, 0]}
+          rotation={[0, -Math.PI / 2, 0]}
+          scale={[24, 6, 1]}
         />
       </Environment>
 
@@ -270,8 +351,8 @@ export function LightingSystem() {
         intensity={initialPreset.sunIntensity}
         castShadow={qualityPreset.shadowsEnabled}
         shadow-mapSize={[qualityPreset.shadowMapSize, qualityPreset.shadowMapSize]}
-        shadow-bias={-0.0003}
-        shadow-normalBias={0.035}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.04}
         shadow-camera-left={-SHADOW_FRUSTUM_HALF}
         shadow-camera-right={SHADOW_FRUSTUM_HALF}
         shadow-camera-top={SHADOW_FRUSTUM_HALF}
@@ -286,6 +367,14 @@ export function LightingSystem() {
         decay={2}
         color="#fff6e0"
       />
+
+      {qualityPreset.postProcessing && (
+        <EffectComposer multisampling={graphicsQuality === 'high' ? 4 : 0}>
+          <Bloom luminanceThreshold={1.1} intensity={0.35} mipmapBlur />
+          <Vignette eskil={false} offset={0.22} darkness={0.28} />
+          <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+        </EffectComposer>
+      )}
     </>
   );
 }

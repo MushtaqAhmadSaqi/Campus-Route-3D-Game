@@ -48,6 +48,50 @@ export const BIKE_CONFIG = {
   dismountSideOffset: 1.2,
 } as const;
 
+export type WeatherMode = 'clear' | 'windy' | 'rain';
+
+export const WEATHER_ORDER: WeatherMode[] = ['clear', 'windy', 'rain'];
+
+export interface WeatherPreset {
+  label: string;
+  windStrength: number;
+  rainFactor: number;
+  fogDensityMult: number;
+  sunDim: number;
+  skyTurbidityAdd: number;
+  overcastTint: number;
+}
+
+export const WEATHER_PRESETS: Record<WeatherMode, WeatherPreset> = {
+  clear: {
+    label: 'Clear',
+    windStrength: 0.55,
+    rainFactor: 0,
+    fogDensityMult: 1.0,
+    sunDim: 1.0,
+    skyTurbidityAdd: 0,
+    overcastTint: 0,
+  },
+  windy: {
+    label: 'Windy',
+    windStrength: 1.45,
+    rainFactor: 0,
+    fogDensityMult: 1.12,
+    sunDim: 0.94,
+    skyTurbidityAdd: 1.4,
+    overcastTint: 0.08,
+  },
+  rain: {
+    label: 'Rain',
+    windStrength: 1.75,
+    rainFactor: 1.0,
+    fogDensityMult: 1.65,
+    sunDim: 0.58,
+    skyTurbidityAdd: 5.5,
+    overcastTint: 0.42,
+  },
+};
+
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 
 export interface GraphicsQualityPreset {
@@ -57,7 +101,11 @@ export interface GraphicsQualityPreset {
   shadowsEnabled: boolean;
   fogNear: number;
   fogFar: number;
+  fogDensityScale: number;
   propDensity: number;
+  grassCount: number;
+  particleCount: number;
+  postProcessing: boolean;
 }
 
 export const QUALITY_PRESETS: Record<GraphicsQuality, GraphicsQualityPreset> = {
@@ -65,10 +113,14 @@ export const QUALITY_PRESETS: Record<GraphicsQuality, GraphicsQualityPreset> = {
     label: 'Low',
     dpr: [0.75, 1],
     shadowMapSize: 1024,
-    shadowsEnabled: false,
+    shadowsEnabled: true,
     fogNear: 120,
     fogFar: 520,
+    fogDensityScale: 1.25,
     propDensity: 0.4,
+    grassCount: 2000,
+    particleCount: 48,
+    postProcessing: false,
   },
   medium: {
     label: 'Medium',
@@ -77,7 +129,11 @@ export const QUALITY_PRESETS: Record<GraphicsQuality, GraphicsQualityPreset> = {
     shadowsEnabled: true,
     fogNear: 200,
     fogFar: 820,
+    fogDensityScale: 1.0,
     propDensity: 0.78,
+    grassCount: 8000,
+    particleCount: 110,
+    postProcessing: true,
   },
   high: {
     label: 'High',
@@ -86,7 +142,11 @@ export const QUALITY_PRESETS: Record<GraphicsQuality, GraphicsQualityPreset> = {
     shadowsEnabled: true,
     fogNear: 240,
     fogFar: 1100,
+    fogDensityScale: 0.88,
     propDensity: 1.0,
+    grassCount: 18000,
+    particleCount: 160,
+    postProcessing: true,
   },
 };
 
@@ -104,6 +164,7 @@ export interface TimeOfDayPreset {
   skyTurbidity: number;
   skyRayleigh: number;
   fogColor: string;
+  fogDensity: number;
   exposure: number;
 }
 
@@ -119,7 +180,8 @@ export const TIME_OF_DAY_PRESETS: Record<TimeOfDay, TimeOfDayPreset> = {
     hemiIntensity: 0.88,
     skyTurbidity: 4.0,
     skyRayleigh: 1.15,
-    fogColor: '#d3e0ec',
+    fogColor: '#cfe0ef',
+    fogDensity: 0.00105,
     exposure: 1.04,
   },
   noon: {
@@ -133,7 +195,8 @@ export const TIME_OF_DAY_PRESETS: Record<TimeOfDay, TimeOfDayPreset> = {
     hemiIntensity: 0.94,
     skyTurbidity: 2.8,
     skyRayleigh: 0.85,
-    fogColor: '#dae6f0',
+    fogColor: '#dce8f4',
+    fogDensity: 0.00082,
     exposure: 1.06,
   },
   'golden-hour': {
@@ -147,7 +210,8 @@ export const TIME_OF_DAY_PRESETS: Record<TimeOfDay, TimeOfDayPreset> = {
     hemiIntensity: 0.72,
     skyTurbidity: 8.2,
     skyRayleigh: 2.35,
-    fogColor: '#e0c9b2',
+    fogColor: '#e3c4a4',
+    fogDensity: 0.00122,
     exposure: 1.05,
   },
   dusk: {
@@ -161,7 +225,8 @@ export const TIME_OF_DAY_PRESETS: Record<TimeOfDay, TimeOfDayPreset> = {
     hemiIntensity: 0.62,
     skyTurbidity: 10,
     skyRayleigh: 3.5,
-    fogColor: '#27304a',
+    fogColor: '#232c46',
+    fogDensity: 0.00175,
     exposure: 0.95,
   },
 };

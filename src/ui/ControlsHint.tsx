@@ -5,6 +5,7 @@ const HINTS: { key: string; label: string }[] = [
   { key: 'R', label: 'Bike' },
   { key: 'E', label: 'Ride/Interact' },
   { key: 'T', label: 'Time' },
+  { key: 'G', label: 'Weather' },
   { key: 'M', label: 'Map' },
   { key: 'P', label: 'Multiplayer' },
   { key: 'N', label: 'Mic' },

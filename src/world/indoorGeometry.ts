@@ -477,7 +477,23 @@ function makeSingleRamp(
   };
 }
 
-export function buildOsmIndoorWorld(data: CampusOsmData): BuiltIndoorWorld {
+export interface BuildOsmIndoorOptions {
+  filterBuildingId?: number;
+}
+
+export function getOsmIndoorBuildingCounts(data: CampusOsmData): Map<number, number> {
+  const counts = new Map<number, number>();
+  for (const sp of data.indoor.spaces) {
+    if (!sp.buildingId) continue;
+    counts.set(sp.buildingId, (counts.get(sp.buildingId) ?? 0) + 1);
+  }
+  return counts;
+}
+
+export function buildOsmIndoorWorld(
+  data: CampusOsmData,
+  options?: BuildOsmIndoorOptions
+): BuiltIndoorWorld {
   const walls: WallBox[] = [];
   const slabs: FloorSlab[] = [];
   const roofs: FloorSlab[] = [];
@@ -501,10 +517,14 @@ export function buildOsmIndoorWorld(data: CampusOsmData): BuiltIndoorWorld {
     }
   }
 
-  const indoorBuildings = data.buildings.filter((b) => b.hasOsmIndoor);
+  const filterId = options?.filterBuildingId;
+  const indoorBuildings = data.buildings.filter((b) =>
+    filterId !== undefined ? b.id === filterId : b.hasOsmIndoor
+  );
   const spacesByBuilding = new Map<number, OsmIndoorSpace[]>();
   for (const sp of data.indoor.spaces) {
     if (!sp.buildingId) continue;
+    if (filterId !== undefined && sp.buildingId !== filterId) continue;
     const list = spacesByBuilding.get(sp.buildingId) ?? [];
     list.push(sp);
     spacesByBuilding.set(sp.buildingId, list);
@@ -685,9 +705,17 @@ export function buildOsmIndoorWorld(data: CampusOsmData): BuiltIndoorWorld {
     }
   }
 
-  const stairRamps = buildStairRamps(data.indoor.stairs);
+  const filteredStairs =
+    filterId !== undefined
+      ? data.indoor.stairs.filter((s) => s.buildingId === filterId)
+      : data.indoor.stairs;
+  const stairRamps = buildStairRamps(filteredStairs);
 
-  const elevators: ElevatorMarker[] = data.indoor.elevators.map((el) => {
+  const filteredElevators =
+    filterId !== undefined
+      ? data.indoor.elevators.filter((el) => el.buildingId === filterId)
+      : data.indoor.elevators;
+  const elevators: ElevatorMarker[] = filteredElevators.map((el) => {
     const [x, z] = latLonToWorldMeters(el.lat, el.lon);
     const minLv = Math.min(...el.levels, 0);
     const maxLv = Math.max(...el.levels, 1);
