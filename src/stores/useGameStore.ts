@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { TIME_OF_DAY_ORDER, type TimeOfDay } from '../data/campusConfig';
+import type { AvatarSource, PlayerAnimationState } from '../player/playerRigState';
 
 export type CameraMode = 'third-person' | 'first-person';
 export type PortalTemplate =
@@ -82,6 +83,11 @@ interface GameStore {
 
   activeMiniGame: MiniGameMode;
   setActiveMiniGame: (mode: MiniGameMode) => void;
+
+  animationState: PlayerAnimationState;
+  setAnimationState: (state: PlayerAnimationState) => void;
+  avatarSource: AvatarSource;
+  setAvatarSource: (source: AvatarSource) => void;
 }
 
 export const useGameStore = create<GameStore>((set) => ({
@@ -143,4 +149,11 @@ export const useGameStore = create<GameStore>((set) => ({
 
   activeMiniGame: 'none',
   setActiveMiniGame: (activeMiniGame) => set({ activeMiniGame }),
+
+  animationState: 'idle',
+  setAnimationState: (animationState) =>
+    set((s) => (s.animationState === animationState ? s : { animationState })),
+  avatarSource: 'procedural',
+  setAvatarSource: (avatarSource) =>
+    set((s) => (s.avatarSource === avatarSource ? s : { avatarSource })),
 }));

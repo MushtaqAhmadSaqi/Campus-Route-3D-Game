@@ -3,7 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useRapier } from '@react-three/rapier';
 import * as THREE from 'three';
 import { PLAYER_CONFIG } from '../data/campusConfig';
-import { useGameStore } from '../stores/useGameStore';
+import { useGameStore, type CameraMode } from '../stores/useGameStore';
 import { playerRigState } from './playerRigState';
 
 const MOUSE_SENSITIVITY = 0.0022;
@@ -14,13 +14,15 @@ export function CameraRig() {
   const { camera, gl } = useThree();
   const { world, rapier } = useRapier();
 
+  const userZoomDistRef = useRef<number>(PLAYER_CONFIG.thirdPersonDistance);
   const currentDistRef = useRef<number>(PLAYER_CONFIG.thirdPersonDistance);
   const smoothedCamPos = useRef(new THREE.Vector3());
   const pivotVec = useRef(new THREE.Vector3());
   const lookTargetVec = useRef(new THREE.Vector3());
   const initializedRef = useRef(false);
+  const lastModeRef = useRef<CameraMode>('third-person');
 
-  // Pointer Lock lifecycle + graceful drag-to-look fallback
+  // Pointer Lock lifecycle + graceful drag-to-look fallback + scroll zoom
   useEffect(() => {
     const dom = gl.domElement;
     let isDragging = false;
@@ -81,14 +83,27 @@ export function CameraRig() {
       }
     };
 
+    const onWheel = (e: WheelEvent) => {
+      const store = useGameStore.getState();
+      if (store.cameraMode !== 'third-person' || store.mapOpen) return;
+      e.preventDefault();
+      userZoomDistRef.current = THREE.MathUtils.clamp(
+        userZoomDistRef.current + e.deltaY * 0.004,
+        PLAYER_CONFIG.thirdPersonMinZoom,
+        PLAYER_CONFIG.thirdPersonMaxZoom
+      );
+    };
+
     dom.addEventListener('click', onClick);
     dom.addEventListener('pointerdown', onPointerDown);
+    dom.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('pointerup', onPointerUp);
     document.addEventListener('pointerlockchange', onPointerLockChange);
     window.addEventListener('mousemove', onMouseMove);
     return () => {
       dom.removeEventListener('click', onClick);
       dom.removeEventListener('pointerdown', onPointerDown);
+      dom.removeEventListener('wheel', onWheel);
       window.removeEventListener('pointerup', onPointerUp);
       document.removeEventListener('pointerlockchange', onPointerLockChange);
       window.removeEventListener('mousemove', onMouseMove);
@@ -101,6 +116,11 @@ export function CameraRig() {
     const pos = playerRigState.position;
     const yaw = playerRigState.yaw;
     const pitch = playerRigState.pitch;
+
+    if (cameraMode !== lastModeRef.current) {
+      lastModeRef.current = cameraMode;
+      initializedRef.current = false;
+    }
 
     const sinY = Math.sin(yaw);
     const cosY = Math.cos(yaw);
@@ -120,50 +140,88 @@ export function CameraRig() {
       return;
     }
 
-    // Third-person spring-arm camera with Rapier raycast wall collision
+    // Third-person spring-arm camera with wall, doorway & low-ceiling collision checks
     pivotVec.current.set(pos.x, pos.y + PLAYER_CONFIG.shoulderHeight, pos.z);
 
     const desiredMaxDist = isIndoors
-      ? PLAYER_CONFIG.thirdPersonIndoorDistance
-      : PLAYER_CONFIG.thirdPersonDistance;
+      ? Math.min(userZoomDistRef.current, PLAYER_CONFIG.thirdPersonIndoorMaxZoom)
+      : userZoomDistRef.current;
 
     // Direction from shoulder pivot backward toward camera
     const backX = sinY * cosP;
     const backY = -sinP;
     const backZ = cosY * cosP;
 
-    const ray = new rapier.Ray(
-      { x: pivotVec.current.x, y: pivotVec.current.y, z: pivotVec.current.z },
-      { x: backX, y: backY, z: backZ }
-    );
-    const hit = world.castRay(
-      ray,
-      desiredMaxDist,
-      true,
-      undefined,
-      undefined,
-      undefined,
-      playerRigState.rigidBody ?? undefined
-    );
+    const excludeBody = playerRigState.rigidBody ?? undefined;
 
-    const clampedDist = hit
-      ? Math.max(PLAYER_CONFIG.thirdPersonMinDistance, hit.timeOfImpact - 0.35)
-      : desiredMaxDist;
+    // Side perpendicular vector for doorway jamb safety whiskers
+    const rightX = cosY;
+    const rightZ = -sinY;
+    const whiskerOffsets: [number, number, number][] = [
+      [0, 0, 0],
+      [rightX * 0.22, 0, rightZ * 0.22],
+      [-rightX * 0.22, 0, -rightZ * 0.22],
+    ];
 
-    // Pull in immediately on wall hit; ease out gently when leaving tight corridors
-    const distRate = clampedDist < currentDistRef.current ? 18 : 8;
+    let safeDist = desiredMaxDist;
+    for (const [ox, oy, oz] of whiskerOffsets) {
+      const ray = new rapier.Ray(
+        {
+          x: pivotVec.current.x + ox,
+          y: pivotVec.current.y + oy,
+          z: pivotVec.current.z + oz,
+        },
+        { x: backX, y: backY, z: backZ }
+      );
+      const hit = world.castRay(
+        ray,
+        desiredMaxDist,
+        true,
+        undefined,
+        undefined,
+        undefined,
+        excludeBody
+      );
+      if (hit) {
+        safeDist = Math.min(
+          safeDist,
+          Math.max(PLAYER_CONFIG.thirdPersonMinDistance, hit.timeOfImpact - 0.35)
+        );
+      }
+    }
+
+    // Pull in fast on obstruction; ease out smoothly when leaving corridors/doorways
+    const distRate = safeDist < currentDistRef.current ? 20 : 7.5;
     currentDistRef.current = THREE.MathUtils.lerp(
       currentDistRef.current,
-      clampedDist,
+      safeDist,
       Math.min(1, dt * distRate)
     );
 
     const targetX = pivotVec.current.x + backX * currentDistRef.current;
-    const targetY = Math.max(
+    let targetY = Math.max(
       pos.y + 0.35,
       pivotVec.current.y + backY * currentDistRef.current
     );
     const targetZ = pivotVec.current.z + backZ * currentDistRef.current;
+
+    // Low ceiling clearance raycast directly above the target camera position
+    const ceilRay = new rapier.Ray(
+      { x: targetX, y: Math.max(pos.y + 0.5, targetY - 0.5), z: targetZ },
+      { x: 0, y: 1, z: 0 }
+    );
+    const ceilHit = world.castRay(
+      ceilRay,
+      0.85,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      excludeBody
+    );
+    if (ceilHit) {
+      targetY = Math.min(targetY, pos.y + 0.5 + ceilHit.timeOfImpact - 0.25);
+    }
 
     if (!initializedRef.current) {
       smoothedCamPos.current.set(targetX, targetY, targetZ);

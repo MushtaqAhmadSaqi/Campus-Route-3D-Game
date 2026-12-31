@@ -1,10 +1,16 @@
 import { useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from '@react-three/rapier';
+import {
+  CapsuleCollider,
+  RigidBody,
+  useRapier,
+  type RapierRigidBody,
+} from '@react-three/rapier';
 import * as THREE from 'three';
 import { PLAYER_CONFIG } from '../data/campusConfig';
 import { useGameStore } from '../stores/useGameStore';
-import { playerRigState } from './playerRigState';
+import { PlayerAvatar } from './PlayerAvatar';
+import { playerRigState, type PlayerAnimationState } from './playerRigState';
 
 interface PlayerControllerProps {
   initialSpawn: [number, number, number];
@@ -19,13 +25,9 @@ export function PlayerController({
   initialYaw = 0,
 }: PlayerControllerProps) {
   const bodyRef = useRef<RapierRigidBody>(null);
-  const meshGroupRef = useRef<THREE.Group>(null);
   const keysRef = useRef<Record<string, boolean>>({});
   const jumpQueuedRef = useRef(false);
-  const meshYawRef = useRef(initialYaw);
   const { world, rapier } = useRapier();
-
-  const cameraMode = useGameStore((s) => s.cameraMode);
 
   // Initialize shared mutable rig state
   useEffect(() => {
@@ -35,8 +37,11 @@ export function PlayerController({
       initialSpawn[2]
     );
     playerRigState.yaw = initialYaw;
+    playerRigState.facingYaw = initialYaw + Math.PI;
     playerRigState.pitch = -0.14;
-    meshYawRef.current = initialYaw;
+    playerRigState.horizontalSpeed = 0;
+    playerRigState.verticalVelocity = 0;
+    playerRigState.animationState = 'idle';
   }, [initialSpawn, initialYaw]);
 
   useEffect(() => {
@@ -46,10 +51,13 @@ export function PlayerController({
     };
   }, []);
 
-  // Keyboard listeners + global Phase 0/1 shortcuts
+  // Keyboard listeners + global shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement
+      ) {
         return;
       }
       keysRef.current[e.code] = true;
@@ -91,6 +99,7 @@ export function PlayerController({
     playerRigState.rigidBody = body;
 
     const dt = Math.min(delta, 0.05);
+    const store = useGameStore.getState();
 
     // Handle pending teleports from portals or elevators
     if (playerRigState.pendingTeleport) {
@@ -103,7 +112,7 @@ export function PlayerController({
       body.setLinvel({ x: 0, y: 0, z: 0 }, true);
       if (tp.yaw !== undefined) {
         playerRigState.yaw = tp.yaw;
-        meshYawRef.current = tp.yaw;
+        playerRigState.facingYaw = tp.yaw + Math.PI;
       }
     }
 
@@ -162,6 +171,7 @@ export function PlayerController({
       moveZ /= moveLen;
       targetVx = moveX * speed;
       targetVz = moveZ * speed;
+      playerRigState.facingYaw = Math.atan2(moveX, moveZ);
     }
 
     const blend = Math.min(1, dt * (grounded ? 16 : 6));
@@ -178,8 +188,27 @@ export function PlayerController({
 
     body.setLinvel({ x: nextVx, y: nextVy, z: nextVz }, true);
 
+    const actualSpeed = Math.hypot(nextVx, nextVz);
+    playerRigState.horizontalSpeed = actualSpeed;
+    playerRigState.verticalVelocity = nextVy;
+
+    // Derive discrete animation state from actual Rapier velocity + grounded state
+    let nextAnim: PlayerAnimationState = 'idle';
+    if (store.bikeState.mounted) {
+      nextAnim = 'sit';
+    } else if (!grounded) {
+      nextAnim = 'jump';
+    } else if (actualSpeed > 7.2 && isSprinting) {
+      nextAnim = 'run';
+    } else if (actualSpeed > 0.4) {
+      nextAnim = 'walk';
+    }
+
+    playerRigState.animationState = nextAnim;
+    store.setAnimationState(nextAnim);
+
     // Safety respawn if player somehow clips under the campus floor (outside portal pocket)
-    if (pos.y < -15 && !useGameStore.getState().activeInterior) {
+    if (pos.y < -15 && !store.activeInterior) {
       body.setTranslation(
         { x: initialSpawn[0], y: initialSpawn[1] + 1, z: initialSpawn[2] },
         true
@@ -193,16 +222,6 @@ export function PlayerController({
       pos.y - CAPSULE_CENTER_TO_BOTTOM,
       pos.z
     );
-
-    // Smoothly orient placeholder capsule mesh toward movement direction
-    if (meshGroupRef.current && isMoving) {
-      const targetYaw = Math.atan2(moveX, moveZ);
-      let diff = targetYaw - meshYawRef.current;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      meshYawRef.current += diff * Math.min(1, dt * 12);
-      meshGroupRef.current.rotation.y = meshYawRef.current;
-    }
   });
 
   return (
@@ -220,19 +239,7 @@ export function PlayerController({
         args={[PLAYER_CONFIG.capsuleHalfHeight, PLAYER_CONFIG.capsuleRadius]}
         friction={0}
       />
-
-      {/* Phase 0/1 placeholder capsule avatar (replaced by public/models/player.glb in Phase 2) */}
-      <group ref={meshGroupRef} visible={cameraMode === 'third-person'}>
-        <mesh castShadow receiveShadow>
-          <capsuleGeometry args={[PLAYER_CONFIG.capsuleRadius, PLAYER_CONFIG.capsuleHalfHeight * 2, 10, 16]} />
-          <meshStandardMaterial color="#0ea5e9" roughness={0.4} metalness={0.15} />
-        </mesh>
-        {/* Forward-facing visor pill */}
-        <mesh position={[0, 0.45, 0.28]} castShadow>
-          <boxGeometry args={[0.42, 0.16, 0.18]} />
-          <meshStandardMaterial color="#0f172a" roughness={0.25} metalness={0.6} />
-        </mesh>
-      </group>
+      <PlayerAvatar />
     </RigidBody>
   );
 }

@@ -1,8 +1,16 @@
 import { useEffect, useState } from 'react';
 import { TIME_OF_DAY_PRESETS } from '../data/campusConfig';
-import { playerRigState } from '../player/playerRigState';
+import { playerRigState, type PlayerAnimationState } from '../player/playerRigState';
 import { useGameStore } from '../stores/useGameStore';
 import { ControlsHint } from './ControlsHint';
+
+const ANIM_BADGE_STYLES: Record<PlayerAnimationState, string> = {
+  idle: 'text-slate-200',
+  walk: 'text-emerald-300',
+  run: 'text-amber-300',
+  jump: 'text-sky-300',
+  sit: 'text-violet-300',
+};
 
 function FpsCounter() {
   const [fps, setFps] = useState(60);
@@ -49,8 +57,12 @@ export function HUD() {
   const isPointerLocked = useGameStore((s) => s.isPointerLocked);
   const portalFadeOpacity = useGameStore((s) => s.portalFadeOpacity);
   const nearbyInteraction = useGameStore((s) => s.nearbyInteraction);
+  const animationState = useGameStore((s) => s.animationState);
+  const avatarSource = useGameStore((s) => s.avatarSource);
 
   const timeLabel = TIME_OF_DAY_PRESETS[timeOfDay].label;
+  const animLabel =
+    animationState.charAt(0).toUpperCase() + animationState.slice(1);
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4">
@@ -73,14 +85,22 @@ export function HUD() {
                 <div className="text-[10px] text-slate-300">
                   {isIndoors && currentIndoorLabel
                     ? `Indoors · ${currentIndoorLabel}`
-                    : 'Outdoors · Phase 1 OSM Campus'}
+                    : 'Outdoors · COMSATS OSM Campus'}
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-slate-950/60 px-2.5 py-1.5 text-[11px] text-slate-200 backdrop-blur-md">
+            <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-white/15 bg-slate-950/60 px-2.5 py-1.5 text-[11px] text-slate-200 backdrop-blur-md">
               <span className="rounded bg-white/10 px-1.5 py-0.5 text-white">
-                {cameraMode === 'third-person' ? '3rd Person' : '1st Person'}
+                [V] {cameraMode === 'third-person' ? '3rd Person' : '1st Person'}
+              </span>
+              <span
+                className={`rounded bg-white/10 px-1.5 py-0.5 font-medium ${ANIM_BADGE_STYLES[animationState]}`}
+              >
+                Anim: {animLabel}
+              </span>
+              <span className="rounded bg-white/10 px-1.5 py-0.5 text-slate-300">
+                {avatarSource === 'glb' ? 'GLB' : 'Humanoid'}
               </span>
               <span className="rounded bg-white/10 px-1.5 py-0.5 text-amber-200">
                 {timeLabel}
@@ -104,7 +124,7 @@ export function HUD() {
         ) : (
           hudVisible && (
             <div className="rounded-full border border-white/20 bg-slate-950/55 px-4 py-1.5 text-xs font-medium text-white/95 shadow-lg backdrop-blur-md">
-              Click canvas to look around · WASD to move · ESC to unlock
+              Click canvas to look around · Drag fallback · Scroll to zoom · ESC to unlock
             </div>
           )
         )}

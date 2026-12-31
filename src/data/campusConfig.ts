@@ -25,7 +25,11 @@ export const PLAYER_CONFIG = {
   floorHeight: 3.0,
   thirdPersonDistance: 4.8,
   thirdPersonIndoorDistance: 3.0,
-  thirdPersonMinDistance: 0.75,
+  thirdPersonMinDistance: 0.65,
+  thirdPersonMinZoom: 2.0,
+  thirdPersonMaxZoom: 8.5,
+  thirdPersonIndoorMaxZoom: 3.6,
+  targetAvatarHeight: 1.75,
   shoulderHeight: 1.45,
 } as const;
 
