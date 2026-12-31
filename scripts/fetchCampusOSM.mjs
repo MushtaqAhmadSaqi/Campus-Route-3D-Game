@@ -8,17 +8,20 @@ const OUTPUT_PATH = path.resolve(__dirname, '../src/data/comsats-osm.json');
 
 const CENTER_LAT = 33.6518;
 const CENTER_LON = 73.1566;
-const RADIUS_METERS = 650;
+const RADIUS_METERS = 780;
 const DEFAULT_FLOOR_HEIGHT = 3.0;
 
 const OVERPASS_ENDPOINTS = [
-  'https://overpass-api.de/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://overpass-api.de/api/interpreter',
   'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
 ];
 
-const OVERPASS_QUERY = `[out:json][timeout:45];
+const OVERPASS_QUERY = `[out:json][timeout:60];
 (
+  nwr["amenity"="university"](around:${RADIUS_METERS},${CENTER_LAT},${CENTER_LON});
+  nwr["barrier"="gate"](around:${RADIUS_METERS},${CENTER_LAT},${CENTER_LON});
   way["building"](around:${RADIUS_METERS},${CENTER_LAT},${CENTER_LON});
   relation["building"](around:${RADIUS_METERS},${CENTER_LAT},${CENTER_LON});
   way["highway"](around:${RADIUS_METERS},${CENTER_LAT},${CENTER_LON});
@@ -263,34 +266,161 @@ function buildSimpleOuterRing(memberWays, wayMap, nodeMap) {
   return dedupeRing(ring);
 }
 
+function segmentIntersectParam(ax, az, bx, bz, cx, cz, dx, dz) {
+  const rx = bx - ax;
+  const rz = bz - az;
+  const sx = dx - cx;
+  const sz = dz - cz;
+  const denom = rx * sz - rz * sx;
+  if (Math.abs(denom) < 1e-10) return null;
+  const qpx = cx - ax;
+  const qpz = cz - az;
+  const t = (qpx * sz - qpz * sx) / denom;
+  const u = (qpx * rz - qpz * rx) / denom;
+  if (t > 1e-6 && t < 1 - 1e-6 && u >= -1e-6 && u <= 1 + 1e-6) {
+    return t;
+  }
+  return null;
+}
+
+/**
+ * Clips a LatLon polyline strictly against the polygon boundary, returning
+ * an array of inside sub-polylines and every boundary crossing coordinate.
+ */
+function clipPolylineToPolygon(points, poly) {
+  const polyM = poly.map(([lat, lon]) => toMeters(lat, lon));
+  const segments = [];
+  const crossings = [];
+  let currentRun = null;
+
+  const pushPt = (run, pt) => {
+    const prev = run[run.length - 1];
+    if (!prev || distMeters(prev, pt) > 0.08) run.push(pt);
+  };
+
+  for (let i = 0; i < points.length - 1; i++) {
+    const pA = points[i];
+    const pB = points[i + 1];
+    const [ax, az] = toMeters(pA[0], pA[1]);
+    const [bx, bz] = toMeters(pB[0], pB[1]);
+
+    const ts = [0, 1];
+    for (let e = 0; e < polyM.length; e++) {
+      const c = polyM[e];
+      const d = polyM[(e + 1) % polyM.length];
+      const t = segmentIntersectParam(ax, az, bx, bz, c[0], c[1], d[0], d[1]);
+      if (t !== null) {
+        ts.push(t);
+        const ix = ax + (bx - ax) * t;
+        const iz = az + (bz - az) * t;
+        crossings.push(toLatLon(ix, iz));
+      }
+    }
+    ts.sort((a, b) => a - b);
+
+    for (let k = 0; k < ts.length - 1; k++) {
+      const t0 = ts[k];
+      const t1 = ts[k + 1];
+      if (t1 - t0 < 1e-5) continue;
+      const tm = (t0 + t1) * 0.5;
+      const midLL = toLatLon(ax + (bx - ax) * tm, az + (bz - az) * tm);
+      const inside = pointInPolygon(midLL, poly);
+      if (inside) {
+        const sLL = toLatLon(ax + (bx - ax) * t0, az + (bz - az) * t0);
+        const eLL = toLatLon(ax + (bx - ax) * t1, az + (bz - az) * t1);
+        if (!currentRun) currentRun = [];
+        pushPt(currentRun, sLL);
+        pushPt(currentRun, eLL);
+      } else if (currentRun) {
+        if (currentRun.length >= 2) segments.push(currentRun);
+        currentRun = null;
+      }
+    }
+  }
+  if (currentRun && currentRun.length >= 2) segments.push(currentRun);
+  return { segments, crossings };
+}
+
+function clusterOpenings(rawPoints, radiusM = 14) {
+  const clusters = [];
+  for (const item of rawPoints) {
+    const [ix, iz] = toMeters(item.center[0], item.center[1]);
+    let matched = null;
+    for (const c of clusters) {
+      const [cx, cz] = toMeters(c.center[0], c.center[1]);
+      if (Math.hypot(ix - cx, iz - cz) <= radiusM) {
+        matched = c;
+        break;
+      }
+    }
+    if (matched) {
+      matched.pts.push([ix, iz]);
+      matched.width = Math.max(matched.width, item.width || 10);
+      if (!matched.label && item.label) matched.label = item.label;
+      const avgX = matched.pts.reduce((s, p) => s + p[0], 0) / matched.pts.length;
+      const avgZ = matched.pts.reduce((s, p) => s + p[1], 0) / matched.pts.length;
+      matched.center = toLatLon(avgX, avgZ);
+    } else {
+      clusters.push({
+        pts: [[ix, iz]],
+        center: item.center,
+        width: item.width || 10,
+        label: item.label,
+      });
+    }
+  }
+  return clusters.map((c) => {
+    let maxSpan = 0;
+    for (let i = 0; i < c.pts.length; i++) {
+      for (let j = i + 1; j < c.pts.length; j++) {
+        maxSpan = Math.max(maxSpan, Math.hypot(c.pts[i][0] - c.pts[j][0], c.pts[i][1] - c.pts[j][1]));
+      }
+    }
+    return {
+      center: c.center,
+      width: Math.max(c.width, maxSpan + 6),
+      label: c.label,
+    };
+  });
+}
+
 async function fetchFromOverpass() {
   let lastErr;
   for (const endpoint of OVERPASS_ENDPOINTS) {
-    try {
-      console.log(`Querying Overpass endpoint: ${endpoint}`);
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
-          'User-Agent': 'CampusRoute3DGame/0.1 (COMSATS-Islamabad)',
-          Accept: 'application/json',
-        },
-        body: new URLSearchParams({ data: OVERPASS_QUERY }).toString(),
-        signal: AbortSignal.timeout(55000),
-      });
-      if (!res.ok) {
-        const text = await res.text().catch(() => '');
-        throw new Error(`HTTP ${res.status} ${res.statusText}: ${text.slice(0, 180)}`);
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        console.log(`Querying Overpass endpoint (attempt ${attempt}): ${endpoint}`);
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+            'User-Agent': 'CampusRoute3DGame/0.2 (COMSATS-Islamabad)',
+            Accept: 'application/json',
+          },
+          body: new URLSearchParams({ data: OVERPASS_QUERY }).toString(),
+          signal: AbortSignal.timeout(65000),
+        });
+        const text = await res.text();
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status} ${res.statusText}: ${text.slice(0, 160)}`);
+        }
+        const trimmed = text.trim();
+        if (!trimmed.startsWith('{')) {
+          throw new Error(`Non-JSON Overpass response: ${trimmed.slice(0, 140)}`);
+        }
+        const json = JSON.parse(trimmed);
+        if (!json || !Array.isArray(json.elements)) {
+          throw new Error('Malformed Overpass response (missing elements array)');
+        }
+        console.log(`Received ${json.elements.length} raw OSM elements from ${endpoint}`);
+        return { json, endpoint };
+      } catch (err) {
+        lastErr = err;
+        console.warn(`Endpoint failed (${endpoint}): ${err.message}`);
+        if (attempt < 2) {
+          await new Promise((r) => setTimeout(r, 1500));
+        }
       }
-      const json = await res.json();
-      if (!json || !Array.isArray(json.elements)) {
-        throw new Error('Malformed Overpass response (missing elements array)');
-      }
-      console.log(`Received ${json.elements.length} raw OSM elements from ${endpoint}`);
-      return { json, endpoint };
-    } catch (err) {
-      lastErr = err;
-      console.warn(`Endpoint failed (${endpoint}): ${err.message}`);
     }
   }
   throw lastErr ?? new Error('All Overpass endpoints failed');
@@ -364,11 +494,55 @@ async function main() {
     }
   }
 
-  // 1. Collect doors & entrances
+  // 0. Locate exact COMSATS University Islamabad boundary polygon (amenity=university)
+  let campusBoundary = [];
+  let bestBoundaryScore = -1;
+  const considerBoundary = (poly, tags) => {
+    if (!poly || poly.length < 4) return;
+    if (tags.amenity !== 'university') return;
+    const area = polygonAreaM2(poly);
+    if (area < 50000) return;
+    let score = area;
+    if (tags.wikidata === 'Q5013372') score += 1e9;
+    if (/comsats/i.test(tags.name || '') || /comsats/i.test(tags.alt_name || '')) score += 1e8;
+    if (pointInPolygon([CENTER_LAT, CENTER_LON], poly)) score += 1e7;
+    if (score > bestBoundaryScore) {
+      bestBoundaryScore = score;
+      campusBoundary = poly;
+    }
+  };
+
+  for (const way of wayMap.values()) {
+    const t = way.tags || {};
+    if (t.amenity === 'university') {
+      considerBoundary(dedupeRing(coordsForWay(way, nodeMap)), t);
+    }
+  }
+  for (const rel of relations) {
+    const t = rel.tags || {};
+    if (t.amenity === 'university') {
+      const outers = (rel.members || []).filter(
+        (m) => m.type === 'way' && (m.role === 'outer' || m.role === '')
+      );
+      considerBoundary(buildSimpleOuterRing(outers, wayMap, nodeMap), t);
+    }
+  }
+
+  if (campusBoundary.length < 3) {
+    throw new Error('Could not locate COMSATS University Islamabad amenity=university boundary polygon in OSM');
+  }
+  const campusCentroid = polygonCentroid(campusBoundary);
+  const isInsideCampus = (lat, lon) => pointInPolygon([lat, lon], campusBoundary);
+  console.log(
+    `COMSATS campus boundary extracted: ${campusBoundary.length} vertices, area=${Math.round(polygonAreaM2(campusBoundary))}m²`
+  );
+
+  // 1. Collect doors & entrances (strictly inside campus boundary)
   const doors = [];
   for (const node of nodeMap.values()) {
     const t = node.tags || {};
     if (t.door || t.entrance) {
+      if (!isInsideCampus(node.lat, node.lon)) continue;
       const levels = parseMultiLevelList(t.level);
       doors.push({
         id: node.id,
@@ -382,7 +556,7 @@ async function main() {
     }
   }
 
-  // 2. Collect buildings (ways + simple multipolygon relations)
+  // 2. Collect buildings (ways + simple multipolygon relations, strictly inside campus boundary)
   const buildings = [];
   const seenBuildingIds = new Set();
 
@@ -392,6 +566,8 @@ async function main() {
     const raw = coordsForWay(way, nodeMap);
     const poly = dedupeRing(raw);
     if (poly.length < 3 || polygonAreaM2(poly) < 4) continue;
+    const centroid = polygonCentroid(poly);
+    if (!isInsideCampus(centroid[0], centroid[1])) continue;
     const levels = parseLevelsTag(t['building:levels']);
     const height = defaultHeightForBuilding(t, levels);
     const minHeight = parseNumber(t.min_height) ?? 0;
@@ -419,6 +595,8 @@ async function main() {
     );
     const poly = buildSimpleOuterRing(outers, wayMap, nodeMap);
     if (poly.length < 3 || polygonAreaM2(poly) < 4) continue;
+    const centroid = polygonCentroid(poly);
+    if (!isInsideCampus(centroid[0], centroid[1])) continue;
     if (seenBuildingIds.has(rel.id)) continue;
     const levels = parseLevelsTag(t['building:levels']);
     const height = defaultHeightForBuilding(t, levels);
@@ -435,7 +613,7 @@ async function main() {
     });
   }
 
-  // 3. Collect indoor spaces (room, corridor, area, wall)
+  // 3. Collect indoor spaces (room, corridor, area, wall) strictly inside campus
   const indoorSpaces = [];
   for (const way of wayMap.values()) {
     const t = way.tags || {};
@@ -445,6 +623,8 @@ async function main() {
     const closed = isClosedWay(way) && indoorKind !== 'wall';
     const poly = closed ? dedupeRing(raw) : raw;
     if (poly.length < (closed ? 3 : 2)) continue;
+    const centroid = polygonCentroid(poly);
+    if (!isInsideCampus(centroid[0], centroid[1])) continue;
 
     const multiLevels = parseMultiLevelList(t.level);
     const minHTag = parseNumber(t.min_height);
@@ -480,7 +660,6 @@ async function main() {
   // Assign indoor spaces to parent buildings & flag hasOsmIndoor
   for (const space of indoorSpaces) {
     const centroid = polygonCentroid(space.polygon);
-    // Find smallest enclosing building that isn't literally the exact same way
     let bestBuilding = null;
     let bestArea = Infinity;
     for (const b of buildings) {
@@ -526,9 +705,10 @@ async function main() {
     }
   }
 
-  // 4. Collect roads, footways, paths, and separate indoor stairs
+  // 4. Collect roads, footways, paths, and separate indoor stairs (strictly clipped to campusBoundary)
   const roads = [];
   const indoorStairs = [];
+  const boundaryCrossings = [];
 
   for (const way of wayMap.values()) {
     const t = way.tags || {};
@@ -553,6 +733,7 @@ async function main() {
       (t.min_height !== undefined && (parseNumber(t.min_height) ?? 0) >= 0 && containingIndoorBuilding !== null);
 
     if (isStairTag && (hasIndoorMeta || containingIndoorBuilding)) {
+      if (!containingIndoorBuilding && !isInsideCampus(centroid[0], centroid[1])) continue;
       const levels = parseMultiLevelList(t.level);
       const minH = parseNumber(t.min_height) ?? Math.max(0, (levels[0] ?? 1) - 1) * DEFAULT_FLOOR_HEIGHT;
       const maxH = parseNumber(t.height) ?? minH + DEFAULT_FLOOR_HEIGHT;
@@ -573,22 +754,36 @@ async function main() {
     // Skip indoor walkways marked inside mapped buildings from outdoor road layer
     if (t.indoor === 'yes' && containingIndoorBuilding) continue;
 
-    roads.push({
-      id: way.id,
-      highway: t.highway || 'steps',
-      name: t.name || undefined,
-      points: pts,
-      width: roadWidthFor(t.highway || 'steps'),
-      isSteps: isStairTag || undefined,
-      level: t.level || undefined,
-      minHeight: parseNumber(t.min_height),
-      height: parseNumber(t.height),
-      incline: t.incline || undefined,
-      tags: t,
+    // Strictly clip outdoor road geometry against campusBoundary
+    const clipped = clipPolylineToPolygon(pts, campusBoundary);
+    if (clipped.segments.length === 0) continue;
+
+    for (const cr of clipped.crossings) {
+      boundaryCrossings.push({
+        center: cr,
+        width: Math.max(9, roadWidthFor(t.highway || 'steps') + 5),
+        label: t.name || t.highway,
+      });
+    }
+
+    clipped.segments.forEach((segPts, segIdx) => {
+      roads.push({
+        id: clipped.segments.length === 1 ? way.id : way.id * 100 + segIdx,
+        highway: t.highway || 'steps',
+        name: t.name || undefined,
+        points: segPts,
+        width: roadWidthFor(t.highway || 'steps'),
+        isSteps: isStairTag || undefined,
+        level: t.level || undefined,
+        minHeight: parseNumber(t.min_height),
+        height: parseNumber(t.height),
+        incline: t.incline || undefined,
+        tags: t,
+      });
     });
   }
 
-  // 5. Collect outdoor leisure/parking areas
+  // 5. Collect outdoor leisure/parking areas (strictly inside campusBoundary)
   const areas = [];
   for (const way of wayMap.values()) {
     const t = way.tags || {};
@@ -604,6 +799,8 @@ async function main() {
     if (!kind) continue;
     const poly = dedupeRing(coordsForWay(way, nodeMap));
     if (poly.length < 3 || polygonAreaM2(poly) < 10) continue;
+    const centroid = polygonCentroid(poly);
+    if (!isInsideCampus(centroid[0], centroid[1])) continue;
     areas.push({
       id: way.id,
       kind,
@@ -613,7 +810,132 @@ async function main() {
     });
   }
 
-  // 6. Collect props (trees, benches, water coolers, other point amenities)
+  // 6. Detect COMSATS Campus Gates (Gate 1 = Main Gate, Gate 2, Gate 3)
+  const [campCX, campCZ] = toMeters(campusCentroid[0], campusCentroid[1]);
+  const gateGroups = new Map();
+  for (const way of wayMap.values()) {
+    const t = way.tags || {};
+    if (t.barrier !== 'gate') continue;
+    const rawPts = coordsForWay(way, nodeMap);
+    if (rawPts.length < 2) continue;
+    const mid = polygonCentroid(rawPts);
+    const edgeDist = distanceToPolygonEdge(mid, campusBoundary).dist;
+    if (!isInsideCampus(mid[0], mid[1]) && edgeDist > 30) continue;
+
+    const rawName = (t.name || '').trim();
+    if (!rawName) continue;
+    const key = rawName.toLowerCase().replace(/\s+/g, ' ');
+    if (!gateGroups.has(key)) {
+      gateGroups.set(key, { id: way.id, name: rawName, pts: [] });
+    }
+    const g = gateGroups.get(key);
+    for (const p of rawPts) g.pts.push(p);
+  }
+
+  const gates = [];
+  for (const [key, g] of gateGroups.entries()) {
+    const ptsM = g.pts.map(([lat, lon]) => toMeters(lat, lon));
+    let bestA = ptsM[0];
+    let bestB = ptsM[ptsM.length - 1];
+    let maxDist = 0;
+    for (let i = 0; i < ptsM.length; i++) {
+      for (let j = i + 1; j < ptsM.length; j++) {
+        const d = Math.hypot(ptsM[j][0] - ptsM[i][0], ptsM[j][1] - ptsM[i][1]);
+        if (d > maxDist) {
+          maxDist = d;
+          bestA = ptsM[i];
+          bestB = ptsM[j];
+        }
+      }
+    }
+    const midX = (bestA[0] + bestB[0]) * 0.5;
+    const midZ = (bestA[1] + bestB[1]) * 0.5;
+    const len = maxDist || 1;
+    const tx = (bestB[0] - bestA[0]) / len;
+    const tz = (bestB[1] - bestA[1]) / len;
+    // Candidate perpendicular normals; pick the one pointing into the campus centroid
+    let inX = -tz;
+    let inZ = tx;
+    const toCampX = campCX - midX;
+    const toCampZ = campCZ - midZ;
+    if (inX * toCampX + inZ * toCampZ < 0) {
+      inX = tz;
+      inZ = -tx;
+    }
+    const inwardYaw = Math.atan2(inX, inZ);
+    const isMainGate = /gate\s*1\b/.test(key);
+    gates.push({
+      id: g.id,
+      name: g.name,
+      center: toLatLon(midX, midZ),
+      endpoints: [toLatLon(bestA[0], bestA[1]), toLatLon(bestB[0], bestB[1])],
+      width: Math.max(8, Math.round(maxDist * 10) / 10),
+      axisYaw: inwardYaw,
+      inwardYaw,
+      isMainGate,
+    });
+  }
+
+  let mainGate = gates.find((g) => g.isMainGate) || gates[0];
+  if (!mainGate) {
+    // Safety fallback anchored on Gate 1 coordinates along Park Road entrance
+    const fallbackC = [33.652408, 73.156936];
+    const [gx, gz] = toMeters(fallbackC[0], fallbackC[1]);
+    const inX = -0.54;
+    const inZ = 0.84;
+    const inwardYaw = Math.atan2(inX, inZ);
+    mainGate = {
+      id: 0,
+      name: 'Gate 1',
+      center: fallbackC,
+      endpoints: [
+        toLatLon(gx - inZ * 12, gz + inX * 12),
+        toLatLon(gx + inZ * 12, gz - inX * 12),
+      ],
+      width: 24,
+      axisYaw: inwardYaw,
+      inwardYaw,
+      isMainGate: true,
+    };
+    gates.push(mainGate);
+  }
+
+  const [mgX, mgZ] = toMeters(mainGate.center[0], mainGate.center[1]);
+  const mgInX = Math.sin(mainGate.inwardYaw);
+  const mgInZ = Math.cos(mainGate.inwardYaw);
+  const mgRightX = Math.cos(mainGate.inwardYaw);
+  const mgRightZ = -Math.sin(mainGate.inwardYaw);
+
+  const isInsideMainGateFootprint = (lat, lon) => {
+    const [px, pz] = toMeters(lat, lon);
+    const dx = px - mgX;
+    const dz = pz - mgZ;
+    const localX = dx * mgRightX + dz * mgRightZ;
+    const localZ = dx * mgInX + dz * mgInZ;
+    return Math.abs(localX) < mainGate.width * 0.5 + 5.5 && Math.abs(localZ) < 6.5;
+  };
+
+  // Remove unnamed guardhouses/small sheds sitting inside the custom Main Gate arch footprint
+  for (let i = buildings.length - 1; i >= 0; i--) {
+    const b = buildings[i];
+    if (b.name) continue;
+    if (b.buildingType === 'guardhouse' || polygonAreaM2(b.polygon) < 90) {
+      const c = polygonCentroid(b.polygon);
+      if (isInsideMainGateFootprint(c[0], c[1])) {
+        buildings.splice(i, 1);
+      }
+    }
+  }
+
+  // Cluster wall openings from gates + road boundary crossings
+  const gateOpenings = gates.map((g) => ({
+    center: g.center,
+    width: Math.max(12, g.width + 6),
+    label: g.name,
+  }));
+  const boundaryOpenings = clusterOpenings([...gateOpenings, ...boundaryCrossings], 15);
+
+  // 7. Collect props (strictly inside campusBoundary & clear of Main Gate structure)
   const props = [];
   let treeCount = 0;
   let benchCount = 0;
@@ -622,7 +944,9 @@ async function main() {
 
   for (const node of nodeMap.values()) {
     const t = node.tags || {};
+    if (!isInsideCampus(node.lat, node.lon)) continue;
     if (t.natural === 'tree') {
+      if (isInsideMainGateFootprint(node.lat, node.lon)) continue;
       treeCount++;
       props.push({
         id: node.id,
@@ -667,11 +991,12 @@ async function main() {
     }
   }
 
-  // 7. Cluster elevator nodes into vertical shafts (4m radius)
+  // 8. Cluster elevator nodes into vertical shafts (4.5m radius, strictly inside campus)
   const rawElevators = [];
   for (const node of nodeMap.values()) {
     const t = node.tags || {};
     if (t.highway !== 'elevator') continue;
+    if (!isInsideCampus(node.lat, node.lon)) continue;
     rawElevators.push(node);
   }
 
@@ -744,7 +1069,7 @@ async function main() {
     };
   });
 
-  // 8. Assign closest entrance point (or road-facing edge midpoint) to each building
+  // 9. Assign closest entrance point (or road-facing edge midpoint) to each building
   const roadSamplePoints = [];
   for (const r of roads) {
     if (r.isSteps) continue;
@@ -767,7 +1092,6 @@ async function main() {
       continue;
     }
 
-    // Fallback: midpoint of polygon edge closest to any outdoor road/footway point
     const polyM = b.polygon.map(([lat, lon]) => toMeters(lat, lon));
     let bestMid = null;
     let bestRoadDist = Infinity;
@@ -790,60 +1114,31 @@ async function main() {
     if (bestMid) b.entrancePoint = bestMid;
   }
 
-  // 9. Choose a clear outdoor spawn point right outside the largest OSM-indoor building
-  const indoorCandidates = buildings
-    .filter((b) => b.hasOsmIndoor && !b.selfIndoorRoom && polygonAreaM2(b.polygon) > 150)
-    .sort((a, b) => polygonAreaM2(b.polygon) - polygonAreaM2(a.polygon));
-
-  let spawnLat = CENTER_LAT;
-  let spawnLon = CENTER_LON;
-  let spawnYaw = 0;
-  let spawnLabel = 'COMSATS Campus Center';
-
-  const primaryBuilding = indoorCandidates[0] || buildings[0];
-  if (primaryBuilding) {
-    const centroid = polygonCentroid(primaryBuilding.polygon);
-    const ent = primaryBuilding.entrancePoint || centroid;
-    const [ex, ez] = toMeters(ent[0], ent[1]);
-    const [cx, cz] = toMeters(centroid[0], centroid[1]);
-    let dirX = ex - cx;
-    let dirZ = ez - cz;
-    const dLen = Math.hypot(dirX, dirZ) || 1;
-    dirX /= dLen;
-    dirZ /= dLen;
-
-    // Try nudging outward from entrance until clear of all building polygons and trees
-    let chosenX = ex + dirX * 9;
-    let chosenZ = ez + dirZ * 9;
-    const treeCoords = props
-      .filter((p) => p.kind === 'tree')
-      .map((p) => toMeters(p.lat, p.lon));
-    const lateralOffsets = [0, 5, -5, 10, -10];
-    let foundClear = false;
-    for (const dist of [10, 14, 18, 22, 26]) {
-      for (const lat of lateralOffsets) {
-        const tx = ex + dirX * dist - dirZ * lat;
-        const tz = ez + dirZ * dist + dirX * lat;
-        const tLatLon = toLatLon(tx, tz);
-        const insideAny = buildings.some((b) => pointInPolygon(tLatLon, b.polygon));
-        if (insideAny) continue;
-        const nearTree = treeCoords.some(([trx, trz]) => Math.hypot(trx - tx, trz - tz) < 5.0);
-        if (nearTree) continue;
-        chosenX = tx;
-        chosenZ = tz;
-        foundClear = true;
-        break;
-      }
-      if (foundClear) break;
-    }
-
-    const [sLat, sLon] = toLatLon(chosenX, chosenZ);
-    spawnLat = sLat;
-    spawnLon = sLon;
-    // Look back toward the building entrance
-    spawnYaw = Math.atan2(ex - chosenX, ez - chosenZ) + Math.PI;
-    spawnLabel = `Outside ${primaryBuilding.name || 'Academic Block'}`;
+  // 10. Spawn squarely on the open entrance road lane 18.5m in front of COMSATS Main Gate (Gate 1)
+  let spawnX = mgX + mgRightX * -6.8 + mgInX * -18.5;
+  let spawnZ = mgZ + mgRightZ * -6.8 + mgInZ * -18.5;
+  const candidateOffsets = [
+    [-6.8, -18.5],
+    [-7.2, -16.0],
+    [6.8, -18.5],
+    [-6.8, -12.0],
+    [-6.8, 6.0],
+  ];
+  for (const [lx, lz] of candidateOffsets) {
+    const tx = mgX + mgRightX * lx + mgInX * lz;
+    const tz = mgZ + mgRightZ * lx + mgInZ * lz;
+    const tLL = toLatLon(tx, tz);
+    if (!isInsideCampus(tLL[0], tLL[1])) continue;
+    if (buildings.some((b) => pointInPolygon(tLL, b.polygon))) continue;
+    spawnX = tx;
+    spawnZ = tz;
+    break;
   }
+  const [spawnLat, spawnLon] = toLatLon(spawnX, spawnZ);
+  // PlayerController uses facingYaw = initialYaw + PI, CameraRig looks along (-sin(yaw), -cos(yaw)).
+  // Therefore spawnYaw = inwardYaw + PI points both avatar and camera straight through Gate 1 into campus.
+  const spawnYaw = mainGate.inwardYaw + Math.PI;
+  const spawnLabel = `COMSATS Main Gate (${mainGate.name})`;
 
   const osmIndoorBuildingsCount = buildings.filter((b) => b.hasOsmIndoor).length;
 
@@ -868,6 +1163,10 @@ async function main() {
         doors: doors.length,
       },
     },
+    campusBoundary,
+    gates,
+    mainGate,
+    boundaryOpenings,
     spawnPoint: {
       lat: spawnLat,
       lon: spawnLon,
@@ -889,15 +1188,17 @@ async function main() {
   await fs.mkdir(path.dirname(OUTPUT_PATH), { recursive: true });
   await fs.writeFile(OUTPUT_PATH, JSON.stringify(output, null, 2), 'utf8');
 
-  console.log('\nSaved COMSATS OSM dataset to:', OUTPUT_PATH);
+  console.log('\nSaved campus-only COMSATS OSM dataset to:', OUTPUT_PATH);
   console.table(output.meta.counts);
+  console.log('Gates:', gates.map((g) => `${g.name} (width=${g.width}m, main=${g.isMainGate}, XZ=${toMeters(g.center[0], g.center[1]).map((v) => v.toFixed(1))})`));
+  console.log('Boundary openings:', boundaryOpenings.length);
   console.log(
     'OSM indoor-mapped buildings:',
     buildings
       .filter((b) => b.hasOsmIndoor)
       .map((b) => `${b.name || 'Unnamed'} (id=${b.id}, selfRoom=${Boolean(b.selfIndoorRoom)}, area=${Math.round(polygonAreaM2(b.polygon))}m²)`)
   );
-  console.log('Spawn point:', output.spawnPoint);
+  console.log('Spawn point:', output.spawnPoint, 'XZ:', toMeters(spawnLat, spawnLon).map((v) => v.toFixed(1)));
 }
 
 main().catch((err) => {

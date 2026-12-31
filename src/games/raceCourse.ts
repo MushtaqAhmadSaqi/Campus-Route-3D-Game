@@ -130,10 +130,12 @@ export function buildSoloHideBots(data: CampusOsmData): BotHider[] {
     .filter((b) => !b.hasOsmIndoor && !b.selfIndoorRoom)
     .map((b) => polygonToXZ(b.polygon))
     .filter((p) => p.length >= 3);
+  const boundaryPoly = polygonToXZ(data.campusBoundary);
 
   const spawn = latLonToWorldMeters(data.spawnPoint.lat, data.spawnPoint.lon);
 
   const isClear = (x: number, z: number) =>
+    (boundaryPoly.length < 3 || pointInPolygonXZ([x, z], boundaryPoly)) &&
     !solidPolys.some((poly) => pointInPolygonXZ([x, z], poly));
 
   const pickSafe = (candidates: [number, number][], fallback: [number, number]): [number, number] => {
@@ -145,23 +147,26 @@ export function buildSoloHideBots(data: CampusOsmData): BotHider[] {
 
   // Spot 1: inside Academic Block 1 ground-floor corridor (-25, 96)
   const spot1: [number, number] = [-25, 96];
-  // Spot 2: nearby open courtyard south/east of spawn
+  // Spot 2: nearby open plaza inside Main Gate boulevard
+  const mg = latLonToWorldMeters(data.mainGate.center[0], data.mainGate.center[1]);
+  const inX = Math.sin(data.mainGate.inwardYaw);
+  const inZ = Math.cos(data.mainGate.inwardYaw);
   const spot2 = pickSafe(
     [
-      [spawn[0] + 10, spawn[1] + 2],
-      [spawn[0] + 14, spawn[1] - 4],
-      [spawn[0] + 6, spawn[1] + 5],
+      [mg[0] + inX * 22, mg[1] + inZ * 22],
+      [spawn[0] + 6, spawn[1] + 4],
+      [mg[0] + inX * 14, mg[1] + inZ * 14],
     ],
-    [spawn[0] + 8, spawn[1] + 2]
+    [mg[0] + inX * 16, mg[1] + inZ * 16]
   );
-  // Spot 3: footpath north/east toward main road
+  // Spot 3: walkway near Mosque / northern lawn inside campus
   const spot3 = pickSafe(
     [
-      [spawn[0] + 22, spawn[1] + 12],
-      [spawn[0] - 8, spawn[1] + 6],
-      [spawn[0] + 18, spawn[1] + 16],
+      [-32, -32],
+      [mg[0] + inX * 36, mg[1] + inZ * 36],
+      [-10, 0],
     ],
-    [spawn[0] + 12, spawn[1] + 8]
+    [-25, 45]
   );
 
   return [
@@ -193,14 +198,16 @@ export function buildSoloHideBots(data: CampusOsmData): BotHider[] {
 }
 
 export function buildScavengerItems(data: CampusOsmData) {
-  const spawn = latLonToWorldMeters(data.spawnPoint.lat, data.spawnPoint.lon);
+  const mg = latLonToWorldMeters(data.mainGate.center[0], data.mainGate.center[1]);
+  const inX = Math.sin(data.mainGate.inwardYaw);
+  const inZ = Math.cos(data.mainGate.inwardYaw);
 
   return [
     {
       id: 'scav-1',
-      label: 'Spawn Courtyard Badge',
+      label: 'Main Gate Boulevard Badge',
       kind: 'badge' as const,
-      position: [spawn[0] + 2.2, 1.0, spawn[1] - 3.5] as [number, number, number],
+      position: [mg[0] + inX * 16, 1.0, mg[1] + inZ * 16] as [number, number, number],
       collected: false,
       isIndoor: false,
     },

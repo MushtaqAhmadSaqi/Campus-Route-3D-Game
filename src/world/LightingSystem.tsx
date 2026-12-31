@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ComponentRef } from 'react';
-import { Sky } from '@react-three/drei';
+import { Environment, Lightformer, Sky } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
@@ -16,6 +16,8 @@ const DUSK_FACTOR_BY_TIME: Record<TimeOfDay, number> = {
   'golden-hour': 0.34,
   dusk: 1,
 };
+
+const SHADOW_FRUSTUM_HALF = 85;
 
 interface SkyLikeMesh {
   material?: THREE.ShaderMaterial;
@@ -34,7 +36,6 @@ export function LightingSystem() {
   const fogRef = useRef<THREE.Fog>(null);
   const skyRef = useRef<ComponentRef<typeof Sky>>(null);
 
-  // Smooth interpolated state (lives in refs for 0 React re-renders)
   const sunOffsetRef = useRef(new THREE.Vector3(...initialPreset.sunPosition));
   const targetSunOffsetRef = useRef(new THREE.Vector3(...initialPreset.sunPosition));
   const sunColorRef = useRef(new THREE.Color(initialPreset.sunColor));
@@ -130,12 +131,16 @@ export function LightingSystem() {
     }
 
     if (sunRef.current) {
+      // Texel-snap shadow target so architectural shadows never swim during movement
+      const worldPerTexel = (SHADOW_FRUSTUM_HALF * 2) / qPreset.shadowMapSize;
+      const snapX = Math.round(targetPos.x / worldPerTexel) * worldPerTexel;
+      const snapZ = Math.round(targetPos.z / worldPerTexel) * worldPerTexel;
       sunRef.current.position.set(
-        targetPos.x + sunOffsetRef.current.x,
+        snapX + sunOffsetRef.current.x,
         sunOffsetRef.current.y,
-        targetPos.z + sunOffsetRef.current.z
+        snapZ + sunOffsetRef.current.z
       );
-      sunRef.current.target.position.set(targetPos.x, 0, targetPos.z);
+      sunRef.current.target.position.set(snapX, 0, snapZ);
       sunRef.current.target.updateMatrixWorld();
       sunRef.current.color.copy(sunColorRef.current);
       sunRef.current.intensity = THREE.MathUtils.lerp(
@@ -147,7 +152,7 @@ export function LightingSystem() {
 
     if (ambRef.current) {
       const targetAmb = isIndoors
-        ? Math.max(0.75, preset.ambientIntensity * 1.9)
+        ? Math.max(0.7, preset.ambientIntensity * 1.9)
         : preset.ambientIntensity;
       ambRef.current.intensity = THREE.MathUtils.lerp(
         ambRef.current.intensity,
@@ -160,7 +165,7 @@ export function LightingSystem() {
       hemiRef.current.color.copy(hemiSkyColorRef.current);
       hemiRef.current.groundColor.copy(hemiGroundColorRef.current);
       const targetHemi = isIndoors
-        ? Math.max(0.95, preset.hemiIntensity * 1.2)
+        ? Math.max(0.9, preset.hemiIntensity * 1.2)
         : preset.hemiIntensity;
       hemiRef.current.intensity = THREE.MathUtils.lerp(
         hemiRef.current.intensity,
@@ -177,13 +182,13 @@ export function LightingSystem() {
       );
       indoorBounceRef.current.intensity = THREE.MathUtils.lerp(
         indoorBounceRef.current.intensity,
-        isIndoors ? 12 : 0,
+        isIndoors ? 11 : 0,
         indoorBlend
       );
     }
 
     const targetExposure = isIndoors
-      ? Math.min(1.22, preset.exposure * 1.18)
+      ? Math.min(1.22, preset.exposure * 1.15)
       : preset.exposure;
     state.gl.toneMappingExposure = THREE.MathUtils.lerp(
       state.gl.toneMappingExposure,
@@ -208,8 +213,42 @@ export function LightingSystem() {
         turbidity={initialPreset.skyTurbidity}
         rayleigh={initialPreset.skyRayleigh}
         mieCoefficient={0.005}
-        mieDirectionalG={0.8}
+        mieDirectionalG={0.82}
       />
+
+      {/* Zero-network procedural IBL sky environment so reflective windows & metal catch sky light */}
+      <Environment resolution={256} frames={1} environmentIntensity={0.65}>
+        <Lightformer
+          form="rect"
+          intensity={1.5}
+          color="#a8ccf5"
+          position={[0, 12, 0]}
+          rotation={[Math.PI / 2, 0, 0]}
+          scale={[32, 32, 1]}
+        />
+        <Lightformer
+          form="ring"
+          intensity={1.15}
+          color="#dde8f2"
+          position={[0, 3, -14]}
+          scale={[24, 8, 1]}
+        />
+        <Lightformer
+          form="circle"
+          intensity={3.0}
+          color="#fff1d6"
+          position={[14, 9, 10]}
+          scale={5}
+        />
+        <Lightformer
+          form="rect"
+          intensity={0.55}
+          color="#6c6957"
+          position={[0, -6, 0]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          scale={[36, 36, 1]}
+        />
+      </Environment>
 
       <ambientLight
         ref={ambRef}
@@ -229,16 +268,16 @@ export function LightingSystem() {
         position={initialPreset.sunPosition}
         color={initialPreset.sunColor}
         intensity={initialPreset.sunIntensity}
-        castShadow
-        shadow-mapSize={[2048, 2048]}
-        shadow-bias={-0.0005}
-        shadow-normalBias={0.04}
-        shadow-camera-left={-95}
-        shadow-camera-right={95}
-        shadow-camera-top={95}
-        shadow-camera-bottom={-95}
+        castShadow={qualityPreset.shadowsEnabled}
+        shadow-mapSize={[qualityPreset.shadowMapSize, qualityPreset.shadowMapSize]}
+        shadow-bias={-0.0003}
+        shadow-normalBias={0.035}
+        shadow-camera-left={-SHADOW_FRUSTUM_HALF}
+        shadow-camera-right={SHADOW_FRUSTUM_HALF}
+        shadow-camera-top={SHADOW_FRUSTUM_HALF}
+        shadow-camera-bottom={-SHADOW_FRUSTUM_HALF}
         shadow-camera-near={1}
-        shadow-camera-far={420}
+        shadow-camera-far={340}
       />
       <pointLight
         ref={indoorBounceRef}

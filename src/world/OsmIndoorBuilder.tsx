@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
 import { CuboidCollider, RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
 import type { CampusOsmData } from '../data/osmTypes';
+import { playerRigState } from '../player/playerRigState';
 import {
   buildOsmIndoorWorld,
   type BoxInstance,
@@ -9,8 +11,10 @@ import {
   type FloorSlab,
   type IndoorVolume,
   type StairRamp,
+  type WallBox,
 } from './indoorGeometry';
 import { pointInPolygonXZ, polygonBoundsXZ, type XZ } from './osmProjection';
+import { getRoofMembranePBR, getSandstoneConcretePBR } from './ProceduralTextures';
 
 interface OsmIndoorBuilderProps {
   data: CampusOsmData;
@@ -45,7 +49,74 @@ function makeSlabGeometry(slab: FloorSlab, holes: XZ[][]): THREE.BufferGeometry 
   });
   geo.rotateX(-Math.PI / 2);
   geo.translate(0, slab.yTop - slab.thickness, 0);
+  // Metric planar UVs for concrete slabs/roofs
+  const pos = geo.getAttribute('position');
+  const uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    uv[i * 2] = pos.getX(i) / 6.0;
+    uv[i * 2 + 1] = pos.getZ(i) / 6.0;
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   return geo;
+}
+
+/** Merge exterior wall boxes into one BufferGeometry with true world-metric UVs (zero UV stretch). */
+function buildTexturedExteriorWallsGeo(walls: WallBox[]): THREE.BufferGeometry | null {
+  if (walls.length === 0) return null;
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+
+  const mat = new THREE.Matrix4();
+  const quat = new THREE.Quaternion();
+  const euler = new THREE.Euler();
+  const posV = new THREE.Vector3();
+  const scaleV = new THREE.Vector3();
+  const v = new THREE.Vector3();
+  const n = new THREE.Vector3();
+
+  for (const w of walls) {
+    const base = new THREE.BoxGeometry(w.length, w.height, w.thickness);
+    const nonIdx = base.index ? base.toNonIndexed() : base;
+    if (nonIdx !== base) base.dispose();
+    const pAttr = nonIdx.getAttribute('position');
+    const nAttr = nonIdx.getAttribute('normal');
+
+    euler.set(0, w.yaw, 0);
+    quat.setFromEuler(euler);
+    posV.set(w.cx, w.cy, w.cz);
+    scaleV.set(1, 1, 1);
+    mat.compose(posV, quat, scaleV);
+
+    for (let i = 0; i < pAttr.count; i++) {
+      const lx = pAttr.getX(i);
+      const ly = pAttr.getY(i);
+      const lz = pAttr.getZ(i);
+      const lnx = nAttr.getX(i);
+      const lny = nAttr.getY(i);
+      const lnz = nAttr.getZ(i);
+
+      v.set(lx, ly, lz).applyMatrix4(mat);
+      n.set(lnx, lny, lnz).applyQuaternion(quat);
+      positions.push(v.x, v.y, v.z);
+      normals.push(n.x, n.y, n.z);
+
+      if (Math.abs(lny) > 0.5) {
+        uvs.push(lx / 4.2, lz / 4.2);
+      } else if (Math.abs(lnx) > 0.5) {
+        uvs.push(lz / 4.2, (ly + w.cy) / 3.2);
+      } else {
+        uvs.push(lx / 4.2, (ly + w.cy) / 3.2);
+      }
+    }
+    nonIdx.dispose();
+  }
+
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  return out;
 }
 
 function stairWellRect(stair: StairRamp): XZ[] {
@@ -80,26 +151,85 @@ export function OsmIndoorBuilder({
   onVolumesReady,
   onElevatorsReady,
 }: OsmIndoorBuilderProps) {
+  const sandstone = useMemo(() => getSandstoneConcretePBR(), []);
+  const roofPBR = useMemo(() => getRoofMembranePBR(), []);
   const built = useMemo(() => buildOsmIndoorWorld(data), [data]);
 
-  const extWalls = useMemo(
-    () => built.walls.filter((w) => w.isExterior),
-    [built.walls]
-  );
-  const intWalls = useMemo(
-    () => built.walls.filter((w) => !w.isExterior),
-    [built.walls]
-  );
+  const extWalls = useMemo(() => built.walls.filter((w) => w.isExterior), [built.walls]);
+  const intWalls = useMemo(() => built.walls.filter((w) => !w.isExterior), [built.walls]);
 
-  const extWallRef = useRef<THREE.InstancedMesh>(null);
+  const extWallGeo = useMemo(() => buildTexturedExteriorWallsGeo(extWalls), [extWalls]);
+
+  // Add subtle exterior reflective glass windows along solid exterior wall runs (skipping doorway gaps)
+  const extWindows = useMemo(() => {
+    const list: { x: number; y: number; z: number; yaw: number }[] = [];
+    for (const w of extWalls) {
+      if (w.length < 3.4 || w.height < 2.5) continue;
+      let nx = Math.sin(w.yaw);
+      let nz = Math.cos(w.yaw);
+      const testInside = built.volumes.some(
+        (v) =>
+          w.cx + nx * 0.6 >= v.bounds.minX &&
+          w.cx + nx * 0.6 <= v.bounds.maxX &&
+          w.cz + nz * 0.6 >= v.bounds.minZ &&
+          w.cz + nz * 0.6 <= v.bounds.maxZ &&
+          pointInPolygonXZ([w.cx + nx * 0.6, w.cz + nz * 0.6], v.polygon)
+      );
+      if (testInside) {
+        nx = -nx;
+        nz = -nz;
+      }
+      const offset = w.thickness * 0.5 + 0.03;
+      const cols = Math.max(1, Math.min(6, Math.floor((w.length - 1.2) / 3.4)));
+      const tx = Math.cos(w.yaw);
+      const tz = -Math.sin(w.yaw);
+      for (let c = 0; c < cols; c++) {
+        const along = (c + 0.5) / cols - 0.5;
+        const wx = w.cx + tx * along * (w.length - 1.2);
+        const wz = w.cz + tz * along * (w.length - 1.2);
+        const wy = w.cy + 0.15;
+        list.push({ x: wx + nx * offset, y: wy, z: wz + nz * offset, yaw: Math.atan2(nx, nz) });
+      }
+    }
+    return list;
+  }, [extWalls, built.volumes]);
+
+  // Roof parapets for OSM indoor buildings
+  const parapetBoxes = useMemo(() => {
+    const list: BoxInstance[] = [];
+    for (const r of built.roofs) {
+      const pts = r.polygon;
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i];
+        const b = pts[(i + 1) % pts.length];
+        const dx = b[0] - a[0];
+        const dz = b[1] - a[1];
+        const len = Math.hypot(dx, dz);
+        if (len < 0.8) continue;
+        list.push({
+          x: (a[0] + b[0]) * 0.5,
+          y: r.yTop + 0.25,
+          z: (a[1] + b[1]) * 0.5,
+          yaw: -Math.atan2(dz, dx),
+          sx: len + 0.2,
+          sy: 0.5,
+          sz: 0.34,
+        });
+      }
+    }
+    return list;
+  }, [built.roofs]);
+
   const intWallRef = useRef<THREE.InstancedMesh>(null);
+  const parapetRef = useRef<THREE.InstancedMesh>(null);
+  const winPaneRef = useRef<THREE.InstancedMesh>(null);
+  const winMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const deskRef = useRef<THREE.InstancedMesh>(null);
   const chairRef = useRef<THREE.InstancedMesh>(null);
   const monitorRef = useRef<THREE.InstancedMesh>(null);
   const whiteboardRef = useRef<THREE.InstancedMesh>(null);
   const lightRef = useRef<THREE.InstancedMesh>(null);
 
-  // Build visual + collider floor slab geometries (cutting stairwell holes where stairs pierce upper floors)
   const slabGeos = useMemo(() => {
     return built.slabs.map((slab) => {
       const holes: XZ[][] = [];
@@ -110,7 +240,6 @@ export function OsmIndoorBuilder({
               const rect = stairWellRect(st);
               const rb = polygonBoundsXZ(rect);
               const sb = polygonBoundsXZ(slab.polygon);
-              // Only punch a hole if it lies safely inside the slab bounds
               if (
                 rb.minX > sb.minX + 0.5 &&
                 rb.maxX < sb.maxX - 0.5 &&
@@ -139,16 +268,6 @@ export function OsmIndoorBuilder({
 
   useEffect(() => {
     const dummy = new THREE.Object3D();
-    if (extWallRef.current) {
-      extWalls.forEach((w, i) => {
-        dummy.position.set(w.cx, w.cy, w.cz);
-        dummy.rotation.set(0, w.yaw, 0);
-        dummy.scale.set(w.length, w.height, w.thickness);
-        dummy.updateMatrix();
-        extWallRef.current!.setMatrixAt(i, dummy.matrix);
-      });
-      extWallRef.current.instanceMatrix.needsUpdate = true;
-    }
     if (intWallRef.current) {
       intWalls.forEach((w, i) => {
         dummy.position.set(w.cx, w.cy, w.cz);
@@ -159,34 +278,55 @@ export function OsmIndoorBuilder({
       });
       intWallRef.current.instanceMatrix.needsUpdate = true;
     }
+    if (winPaneRef.current && extWindows.length > 0) {
+      extWindows.forEach((w, i) => {
+        dummy.position.set(w.x, w.y, w.z);
+        dummy.rotation.set(0, w.yaw, 0);
+        dummy.scale.set(1.55, 1.25, 0.05);
+        dummy.updateMatrix();
+        winPaneRef.current!.setMatrixAt(i, dummy.matrix);
+      });
+      winPaneRef.current.instanceMatrix.needsUpdate = true;
+    }
+    applyBoxInstances(parapetRef.current, parapetBoxes);
     applyBoxInstances(deskRef.current, built.desks);
     applyBoxInstances(chairRef.current, built.chairs);
     applyBoxInstances(monitorRef.current, built.monitors);
     applyBoxInstances(whiteboardRef.current, built.whiteboards);
     applyBoxInstances(lightRef.current, built.ceilingLights);
-  }, [extWalls, intWalls, built]);
+  }, [intWalls, extWindows, parapetBoxes, built]);
+
+  useFrame(() => {
+    if (winMatRef.current) {
+      winMatRef.current.emissiveIntensity = playerRigState.lighting.duskFactor * 1.15;
+    }
+  });
 
   useEffect(() => {
     return () => {
+      extWallGeo?.dispose();
       slabGeos.forEach((s) => s.geo.dispose());
       roofGeos.forEach((r) => r.geo.dispose());
     };
-  }, [slabGeos, roofGeos]);
+  }, [extWallGeo, slabGeos, roofGeos]);
 
   return (
     <group name="osm-indoor-buildings">
-      {/* Instanced exterior & interior hollow walls */}
-      {extWalls.length > 0 && (
-        <instancedMesh
-          ref={extWallRef}
-          args={[undefined, undefined, extWalls.length]}
-          castShadow
-          receiveShadow
-        >
-          <boxGeometry args={[1, 1, 1]} />
-          <meshStandardMaterial color="#e0d6c7" roughness={0.85} />
-        </instancedMesh>
+      {/* Warm sandstone PBR exterior walls with exact metric UVs matching OutdoorBuildings */}
+      {extWallGeo && (
+        <mesh geometry={extWallGeo} castShadow receiveShadow>
+          <meshStandardMaterial
+            map={sandstone.map}
+            bumpMap={sandstone.bumpMap}
+            bumpScale={0.03}
+            roughnessMap={sandstone.roughnessMap}
+            color="#e3dad0"
+            roughness={0.86}
+          />
+        </mesh>
       )}
+
+      {/* Interior plaster walls */}
       {intWalls.length > 0 && (
         <instancedMesh
           ref={intWallRef}
@@ -195,7 +335,31 @@ export function OsmIndoorBuilder({
           receiveShadow
         >
           <boxGeometry args={[1, 1, 1]} />
-          <meshStandardMaterial color="#ece8df" roughness={0.9} />
+          <meshStandardMaterial color="#ece7de" roughness={0.9} />
+        </instancedMesh>
+      )}
+
+      {/* Matching exterior reflective glass windows */}
+      {extWindows.length > 0 && (
+        <instancedMesh ref={winPaneRef} args={[undefined, undefined, extWindows.length]}>
+          <boxGeometry args={[1, 1, 1]} />
+          <meshStandardMaterial
+            ref={winMatRef}
+            color="#152432"
+            emissive="#f7c978"
+            emissiveIntensity={0}
+            roughness={0.12}
+            metalness={0.72}
+            envMapIntensity={1.5}
+          />
+        </instancedMesh>
+      )}
+
+      {/* Matching roof parapets */}
+      {parapetBoxes.length > 0 && (
+        <instancedMesh ref={parapetRef} args={[undefined, undefined, parapetBoxes.length]} castShadow receiveShadow>
+          <boxGeometry args={[1, 1, 1]} />
+          <meshStandardMaterial color="#cfc6b8" roughness={0.86} />
         </instancedMesh>
       )}
 
@@ -217,17 +381,23 @@ export function OsmIndoorBuilder({
           <mesh geometry={geo} receiveShadow>
             <meshStandardMaterial
               color={slab.level === 0 ? '#cfc9be' : '#d8d2c6'}
-              roughness={0.78}
+              roughness={0.8}
             />
           </mesh>
         </RigidBody>
       ))}
 
-      {/* Roof caps with colliders so top-floor indoor cameras do not clip through roofs */}
+      {/* Roof caps with weathered concrete PBR & colliders */}
       {roofGeos.map(({ geo }, idx) => (
         <RigidBody key={`roof-${idx}`} type="fixed" colliders="trimesh" friction={0.5}>
           <mesh geometry={geo} castShadow receiveShadow>
-            <meshStandardMaterial color="#8a857c" roughness={0.9} />
+            <meshStandardMaterial
+              map={roofPBR.map}
+              bumpMap={roofPBR.bumpMap}
+              bumpScale={0.025}
+              color="#bab4aa"
+              roughness={0.92}
+            />
           </mesh>
         </RigidBody>
       ))}
@@ -272,7 +442,7 @@ export function OsmIndoorBuilder({
         );
       })}
 
-      {/* Elevator shaft markers */}
+      {/* Understated frosted glass & brushed steel elevator markers */}
       {built.elevators.map((el) => {
         const shaftH = Math.max(4, el.maxY - el.minY);
         return (
@@ -280,20 +450,20 @@ export function OsmIndoorBuilder({
             <mesh position={[0, shaftH * 0.5, 0]}>
               <boxGeometry args={[1.65, shaftH, 1.65]} />
               <meshStandardMaterial
-                color="#38bdf8"
-                emissive="#0284c7"
-                emissiveIntensity={0.4}
+                color="#cbd5e1"
+                roughness={0.25}
+                metalness={0.5}
                 transparent
-                opacity={0.24}
+                opacity={0.18}
                 depthWrite={false}
               />
             </mesh>
             <mesh position={[0, 0.08, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-              <ringGeometry args={[0.62, 0.88, 24]} />
+              <ringGeometry args={[0.62, 0.84, 24]} />
               <meshStandardMaterial
-                color="#7dd3fc"
-                emissive="#38bdf8"
-                emissiveIntensity={1.5}
+                color="#d4b15f"
+                emissive="#a68038"
+                emissiveIntensity={0.4}
                 side={THREE.DoubleSide}
               />
             </mesh>
@@ -317,7 +487,7 @@ export function OsmIndoorBuilder({
       {built.monitors.length > 0 && (
         <instancedMesh ref={monitorRef} args={[undefined, undefined, built.monitors.length]}>
           <boxGeometry args={[1, 1, 1]} />
-          <meshStandardMaterial color="#1e293b" emissive="#38bdf8" emissiveIntensity={0.3} />
+          <meshStandardMaterial color="#1e293b" emissive="#0f766e" emissiveIntensity={0.25} />
         </instancedMesh>
       )}
       {built.whiteboards.length > 0 && (
@@ -329,7 +499,7 @@ export function OsmIndoorBuilder({
       {built.ceilingLights.length > 0 && (
         <instancedMesh ref={lightRef} args={[undefined, undefined, built.ceilingLights.length]}>
           <boxGeometry args={[1, 1, 1]} />
-          <meshStandardMaterial color="#ffffff" emissive="#fef9c3" emissiveIntensity={1.35} />
+          <meshStandardMaterial color="#ffffff" emissive="#fef9c3" emissiveIntensity={1.25} />
         </instancedMesh>
       )}
     </group>

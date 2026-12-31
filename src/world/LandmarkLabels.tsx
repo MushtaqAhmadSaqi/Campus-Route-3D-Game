@@ -26,11 +26,19 @@ const SKIP_LABEL_KEYWORDS = [
   'greenhouse',
   'nursery',
   'construction',
+  'sculpture',
+  'ce computer',
+  'medical center',
+  'nano lab',
 ];
 
 export function LandmarkLabels({ data }: LandmarkLabelsProps) {
   const labelsVisible = useGameStore((s) => s.labelsVisible);
   const activeInterior = useGameStore((s) => s.activeInterior);
+  const mapOpen = useGameStore((s) => s.mapOpen);
+  const lobbyOpen = useGameStore((s) => s.lobbyOpen);
+  const settingsOpen = useGameStore((s) => s.settingsOpen);
+  const activeNpcId = useGameStore((s) => s.activeNpcId);
 
   const landmarks = useMemo(() => {
     const seen = new Set<string>();
@@ -41,7 +49,12 @@ export function LandmarkLabels({ data }: LandmarkLabelsProps) {
         if (SKIP_LABEL_KEYWORDS.some((k) => lower.includes(k))) return false;
         if (seen.has(lower)) return false;
         const area = polygonAreaXZ(polygonToXZ(b.polygon));
-        if (area < 55 && !b.hasOsmIndoor) return false;
+        const isIconic =
+          lower.includes('mosque') ||
+          lower.includes('library') ||
+          lower.includes('cafe') ||
+          lower.includes('service center');
+        if (area < 220 && !isIconic) return false;
         seen.add(lower);
         return true;
       })
@@ -59,7 +72,16 @@ export function LandmarkLabels({ data }: LandmarkLabelsProps) {
       });
   }, [data]);
 
-  if (!labelsVisible || activeInterior !== null) return null;
+  if (
+    !labelsVisible ||
+    activeInterior !== null ||
+    mapOpen ||
+    lobbyOpen ||
+    settingsOpen ||
+    activeNpcId !== null
+  ) {
+    return null;
+  }
 
   return (
     <group name="landmark-labels">
@@ -72,10 +94,10 @@ export function LandmarkLabels({ data }: LandmarkLabelsProps) {
           occlude={false}
           style={{ pointerEvents: 'none' }}
         >
-          <div className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/20 bg-slate-950/85 px-2.5 py-1 text-[11px] font-medium text-white shadow-md">
+          <div className="flex items-center gap-1.5 whitespace-nowrap rounded-md border border-white/15 bg-slate-900/80 px-2 py-0.5 text-[10px] font-medium tracking-wide text-stone-100 shadow-sm backdrop-blur-sm">
             <span
               className={`h-1.5 w-1.5 rounded-full ${
-                lm.isWalkIn ? 'bg-emerald-400' : 'bg-sky-400'
+                lm.isWalkIn ? 'bg-teal-400' : 'bg-amber-300/90'
               }`}
             />
             <span>{lm.name}</span>

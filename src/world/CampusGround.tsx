@@ -1,14 +1,10 @@
 import { useEffect, useMemo } from 'react';
+import { useLoader } from '@react-three/fiber';
 import { CuboidCollider, RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
-import type { CampusOsmData, OsmArea, OsmRoad } from '../data/osmTypes';
+import campusBounds from '../data/campusBounds.json';
+import type { CampusOsmData, OsmRoad } from '../data/osmTypes';
 import { latLonToWorldMeters, polygonToXZ } from './osmProjection';
-import {
-  getAsphaltRoadTexture,
-  getGrassTexture,
-  getParkingTexture,
-  getWalkwayTileTexture,
-} from './ProceduralTextures';
 
 interface CampusGroundProps {
   data: CampusOsmData;
@@ -49,47 +45,13 @@ function mergeGeometriesSimple(geos: THREE.BufferGeometry[]): THREE.BufferGeomet
   return merged;
 }
 
-function buildFlatPolygonGeometry(
-  area: OsmArea,
-  y: number,
-  uvScale = 12
-): THREE.BufferGeometry | null {
-  const pts = polygonToXZ(area.polygon);
-  if (pts.length < 3) return null;
-  const shape = new THREE.Shape();
-  shape.moveTo(pts[0][0], -pts[0][1]);
-  for (let i = 1; i < pts.length; i++) {
-    shape.lineTo(pts[i][0], -pts[i][1]);
-  }
-  shape.closePath();
-  const geo = new THREE.ShapeGeometry(shape);
-  geo.rotateX(-Math.PI / 2);
-  geo.translate(0, y, 0);
-
-  // Planar metric UVs
-  const pos = geo.getAttribute('position');
-  const uv = new Float32Array(pos.count * 2);
-  for (let i = 0; i < pos.count; i++) {
-    uv[i * 2] = pos.getX(i) / uvScale;
-    uv[i * 2 + 1] = pos.getZ(i) / uvScale;
-  }
-  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  return geo;
-}
-
-function buildRoadRibbonGeometry(
-  road: OsmRoad,
-  y: number,
-  vRepeatMeters = 10
-): THREE.BufferGeometry | null {
+function buildCurbStripsForRoad(road: OsmRoad): THREE.BufferGeometry[] {
   const pts = road.points.map(([lat, lon]) => latLonToWorldMeters(lat, lon));
-  if (pts.length < 2) return null;
-  const halfW = Math.max(0.7, road.width * 0.5);
-
-  const verts: number[] = [];
-  const norms: number[] = [];
-  const uvs: number[] = [];
-  let accumLen = 0;
+  if (pts.length < 2) return [];
+  const halfW = Math.max(2.0, road.width * 0.5);
+  const curbH = 0.08;
+  const curbW = 0.16;
+  const geos: THREE.BufferGeometry[] = [];
 
   for (let i = 0; i < pts.length - 1; i++) {
     const [ax, az] = pts[i];
@@ -97,187 +59,193 @@ function buildRoadRibbonGeometry(
     const dx = bx - ax;
     const dz = bz - az;
     const len = Math.hypot(dx, dz);
-    if (len < 0.05) continue;
+    if (len < 0.8) continue;
+    const nx = -dz / len;
+    const nz = dx / len;
+    const rotY = -Math.atan2(dz, dx);
+    const mx = (ax + bx) * 0.5;
+    const mz = (az + bz) * 0.5;
+
+    for (const side of [-1, 1]) {
+      const box = new THREE.BoxGeometry(len, curbH, curbW);
+      box.rotateY(rotY);
+      box.translate(mx + nx * halfW * side, curbH * 0.5, mz + nz * halfW * side);
+      geos.push(box);
+    }
+  }
+  return geos;
+}
+
+function buildSubtleWalkwayRibbon(road: OsmRoad, y: number): THREE.BufferGeometry | null {
+  const pts = road.points.map(([lat, lon]) => latLonToWorldMeters(lat, lon));
+  if (pts.length < 2) return null;
+  const halfW = Math.max(0.65, road.width * 0.46);
+  const verts: number[] = [];
+  const norms: number[] = [];
+
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, az] = pts[i];
+    const [bx, bz] = pts[i + 1];
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.1) continue;
     const nx = (-dz / len) * halfW;
     const nz = (dx / len) * halfW;
-
-    const a1x = ax + nx;
-    const a1z = az + nz;
-    const a2x = ax - nx;
-    const a2z = az - nz;
-    const b1x = bx + nx;
-    const b1z = bz + nz;
-    const b2x = bx - nx;
-    const b2z = bz - nz;
-
-    const v0 = accumLen / vRepeatMeters;
-    const v1 = (accumLen + len) / vRepeatMeters;
-    accumLen += len;
-
-    // Two triangles facing +Y
     verts.push(
-      a1x, y, a1z,
-      b1x, y, b1z,
-      b2x, y, b2z,
-      a1x, y, a1z,
-      b2x, y, b2z,
-      a2x, y, a2z
-    );
-    uvs.push(
-      0, v0,
-      0, v1,
-      1, v1,
-      0, v0,
-      1, v1,
-      1, v0
+      ax + nx, y, az + nz,
+      bx + nx, y, bz + nz,
+      bx - nx, y, bz - nz,
+      ax + nx, y, az + nz,
+      bx - nx, y, bz - nz,
+      ax - nx, y, az - nz
     );
     for (let k = 0; k < 6; k++) norms.push(0, 1, 0);
   }
-
   if (verts.length === 0) return null;
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(norms, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   return geo;
 }
 
 export function CampusGround({ data }: CampusGroundProps) {
-  const { terrainGrassTex, grassTex, asphaltTex, walkwayTex, parkingTex } = useMemo(() => {
-    const baseGrass = getGrassTexture();
-    const tiledTerrainGrass = baseGrass.clone();
-    tiledTerrainGrass.wrapS = THREE.RepeatWrapping;
-    tiledTerrainGrass.wrapT = THREE.RepeatWrapping;
-    tiledTerrainGrass.repeat.set(95, 95);
-    tiledTerrainGrass.needsUpdate = true;
+  const rawSatelliteTex = useLoader(THREE.TextureLoader, '/textures/comsats-satellite.jpg');
 
-    return {
-      terrainGrassTex: tiledTerrainGrass,
-      grassTex: baseGrass,
-      asphaltTex: getAsphaltRoadTexture(),
-      walkwayTex: getWalkwayTileTexture(),
-      parkingTex: getParkingTexture(),
-    };
-  }, []);
+  const satelliteTex = useMemo(() => {
+    const tex = rawSatelliteTex.clone();
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+    return tex;
+  }, [rawSatelliteTex]);
 
   useEffect(() => {
     return () => {
-      terrainGrassTex.dispose();
+      satelliteTex.dispose();
     };
-  }, [terrainGrassTex]);
+  }, [satelliteTex]);
 
-  const geometries = useMemo(() => {
-    const parks: THREE.BufferGeometry[] = [];
-    const pitches: THREE.BufferGeometry[] = [];
-    const parking: THREE.BufferGeometry[] = [];
-    const playgrounds: THREE.BufferGeometry[] = [];
-
-    for (const area of data.areas) {
-      if (area.kind === 'park' || area.kind === 'garden') {
-        const g = buildFlatPolygonGeometry(area, 0.02, 10);
-        if (g) parks.push(g);
-      } else if (area.kind === 'pitch') {
-        const g = buildFlatPolygonGeometry(area, 0.025, 10);
-        if (g) pitches.push(g);
-      } else if (area.kind === 'parking') {
-        const g = buildFlatPolygonGeometry(area, 0.022, 8);
-        if (g) parking.push(g);
-      } else if (area.kind === 'playground') {
-        const g = buildFlatPolygonGeometry(area, 0.023, 8);
-        if (g) playgrounds.push(g);
-      }
+  const { campusGeo, curbGeo, walkwayOverlayGeo, stepsOverlayGeo } = useMemo(() => {
+    const boundaryPts = polygonToXZ(data.campusBoundary);
+    const shape = new THREE.Shape();
+    shape.moveTo(boundaryPts[0][0], -boundaryPts[0][1]);
+    for (let i = 1; i < boundaryPts.length; i++) {
+      shape.lineTo(boundaryPts[i][0], -boundaryPts[i][1]);
     }
+    shape.closePath();
 
-    const majorRoads: THREE.BufferGeometry[] = [];
-    const minorRoads: THREE.BufferGeometry[] = [];
-    const footways: THREE.BufferGeometry[] = [];
-    const outdoorSteps: THREE.BufferGeometry[] = [];
+    const geo = new THREE.ShapeGeometry(shape);
+    geo.rotateX(-Math.PI / 2);
+
+    // Exact 1:1 Web Mercator world-metric UV projection matching campusBounds.json
+    const wb = campusBounds.worldBounds;
+    const spanX = wb.maxX - wb.minX;
+    const spanZ = wb.maxZ - wb.minZ;
+    const pos = geo.getAttribute('position');
+    const uv = new Float32Array(pos.count * 2);
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i);
+      const vz = pos.getZ(i);
+      uv[i * 2] = (vx - wb.minX) / spanX;
+      uv[i * 2 + 1] = 1 - (vz - wb.minZ) / spanZ;
+    }
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.computeVertexNormals();
+
+    // Subtle 3D curb edges along vehicular campus roads & faint translucent walkways
+    const curbParts: THREE.BufferGeometry[] = [];
+    const walkwayParts: THREE.BufferGeometry[] = [];
+    const stepParts: THREE.BufferGeometry[] = [];
 
     for (const road of data.roads) {
       if (road.isSteps) {
-        const g = buildRoadRibbonGeometry(road, 0.07, 4);
-        if (g) outdoorSteps.push(g);
-      } else if (['primary', 'primary_link', 'secondary', 'secondary_link', 'tertiary'].includes(road.highway)) {
-        const g = buildRoadRibbonGeometry(road, 0.045, 12);
-        if (g) majorRoads.push(g);
-      } else if (['footway', 'path', 'pedestrian', 'cycleway'].includes(road.highway)) {
-        const g = buildRoadRibbonGeometry(road, 0.055, 5);
-        if (g) footways.push(g);
-      } else {
-        const g = buildRoadRibbonGeometry(road, 0.04, 10);
-        if (g) minorRoads.push(g);
+        const g = buildSubtleWalkwayRibbon(road, 0.03);
+        if (g) stepParts.push(g);
+      } else if (
+        ['service', 'tertiary', 'residential', 'unclassified', 'primary', 'secondary'].includes(
+          road.highway
+        )
+      ) {
+        curbParts.push(...buildCurbStripsForRoad(road));
+      } else if (['footway', 'pedestrian', 'cycleway'].includes(road.highway)) {
+        const g = buildSubtleWalkwayRibbon(road, 0.015);
+        if (g) walkwayParts.push(g);
       }
     }
 
     return {
-      parks: mergeGeometriesSimple(parks),
-      pitches: mergeGeometriesSimple(pitches),
-      parking: mergeGeometriesSimple(parking),
-      playgrounds: mergeGeometriesSimple(playgrounds),
-      majorRoads: mergeGeometriesSimple(majorRoads),
-      minorRoads: mergeGeometriesSimple(minorRoads),
-      footways: mergeGeometriesSimple(footways),
-      outdoorSteps: mergeGeometriesSimple(outdoorSteps),
+      campusGeo: geo,
+      curbGeo: mergeGeometriesSimple(curbParts),
+      walkwayOverlayGeo: mergeGeometriesSimple(walkwayParts),
+      stepsOverlayGeo: mergeGeometriesSimple(stepParts),
     };
   }, [data]);
 
   useEffect(() => {
     return () => {
-      Object.values(geometries).forEach((g) => g?.dispose());
+      campusGeo.dispose();
+      curbGeo?.dispose();
+      walkwayOverlayGeo?.dispose();
+      stepsOverlayGeo?.dispose();
     };
-  }, [geometries]);
+  }, [campusGeo, curbGeo, walkwayOverlayGeo, stepsOverlayGeo]);
 
   return (
     <group name="campus-ground">
       {/* Flat Rapier ground collider with top surface exact at y = 0 */}
       <RigidBody type="fixed" colliders={false} friction={0.8}>
-        <CuboidCollider args={[800, 0.5, 800]} position={[0, -0.5, 0]} />
+        <CuboidCollider args={[900, 0.5, 900]} position={[0, -0.5, 0]} />
       </RigidBody>
 
-      {/* Textured base campus terrain */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[1600, 1600]} />
-        <meshStandardMaterial map={terrainGrassTex} color="#a4bd91" roughness={0.96} metalness={0.02} />
+      {/* Real Esri World Imagery zoom-18 satellite ground masked strictly to COMSATS polygon */}
+      <mesh geometry={campusGeo} receiveShadow>
+        <meshStandardMaterial
+          map={satelliteTex}
+          color="#d8d6d0"
+          roughness={0.94}
+          metalness={0.02}
+        />
       </mesh>
 
-      {geometries.parks && (
-        <mesh geometry={geometries.parks} receiveShadow>
-          <meshStandardMaterial map={grassTex} color="#9bc987" roughness={0.95} />
+      {/* Subtle 3D concrete road curbs for tactile depth without obscuring satellite markings */}
+      {curbGeo && (
+        <mesh geometry={curbGeo} receiveShadow castShadow>
+          <meshStandardMaterial color="#b4afa6" roughness={0.88} />
         </mesh>
       )}
-      {geometries.pitches && (
-        <mesh geometry={geometries.pitches} receiveShadow>
-          <meshStandardMaterial map={grassTex} color="#7ed188" roughness={0.9} />
+
+      {/* Faint translucent stone trim hint along footpaths (zero z-fighting) */}
+      {walkwayOverlayGeo && (
+        <mesh geometry={walkwayOverlayGeo} receiveShadow>
+          <meshStandardMaterial
+            color="#cfc7ba"
+            transparent
+            opacity={0.14}
+            roughness={0.92}
+            depthWrite={false}
+            polygonOffset
+            polygonOffsetFactor={-1}
+            polygonOffsetUnits={-2}
+          />
         </mesh>
       )}
-      {geometries.playgrounds && (
-        <mesh geometry={geometries.playgrounds} receiveShadow>
-          <meshStandardMaterial map={walkwayTex} color="#ccb48f" roughness={0.94} />
-        </mesh>
-      )}
-      {geometries.parking && (
-        <mesh geometry={geometries.parking} receiveShadow>
-          <meshStandardMaterial map={parkingTex} color="#a1a8b3" roughness={0.9} />
-        </mesh>
-      )}
-      {geometries.minorRoads && (
-        <mesh geometry={geometries.minorRoads} receiveShadow>
-          <meshStandardMaterial map={asphaltTex} color="#b2b8c2" roughness={0.88} />
-        </mesh>
-      )}
-      {geometries.majorRoads && (
-        <mesh geometry={geometries.majorRoads} receiveShadow>
-          <meshStandardMaterial map={asphaltTex} color="#949ba6" roughness={0.86} />
-        </mesh>
-      )}
-      {geometries.footways && (
-        <mesh geometry={geometries.footways} receiveShadow>
-          <meshStandardMaterial map={walkwayTex} color="#dfd5c7" roughness={0.9} />
-        </mesh>
-      )}
-      {geometries.outdoorSteps && (
-        <mesh geometry={geometries.outdoorSteps} receiveShadow>
-          <meshStandardMaterial map={walkwayTex} color="#ebe5dc" roughness={0.88} />
+
+      {stepsOverlayGeo && (
+        <mesh geometry={stepsOverlayGeo} receiveShadow>
+          <meshStandardMaterial
+            color="#d8d1c5"
+            transparent
+            opacity={0.5}
+            roughness={0.88}
+            polygonOffset
+            polygonOffsetFactor={-2}
+            polygonOffsetUnits={-2}
+          />
         </mesh>
       )}
     </group>

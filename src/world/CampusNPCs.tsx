@@ -36,7 +36,16 @@ function NpcEntity({ npc, hideLabel }: { npc: CampusNpcSpec; hideLabel: boolean 
 
 export function CampusNPCs() {
   const activeMiniGame = useGameStore((s) => s.activeMiniGame);
-  const hideLabels = activeMiniGame === 'hide-and-seek';
+  const mapOpen = useGameStore((s) => s.mapOpen);
+  const lobbyOpen = useGameStore((s) => s.lobbyOpen);
+  const settingsOpen = useGameStore((s) => s.settingsOpen);
+  const activeNpcId = useGameStore((s) => s.activeNpcId);
+  const hideLabels =
+    activeMiniGame === 'hide-and-seek' ||
+    mapOpen ||
+    lobbyOpen ||
+    settingsOpen ||
+    activeNpcId !== null;
 
   return (
     <group name="campus-npcs">

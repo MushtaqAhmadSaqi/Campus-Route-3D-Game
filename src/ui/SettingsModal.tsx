@@ -48,7 +48,7 @@ export function SettingsModal({ spawnPosition, spawnYaw }: SettingsModalProps) {
     store.exitPortalInterior();
     store.setIndoorStatus(false, null);
     store.setSettingsOpen(false);
-    store.showToast('Respawned at COMSATS Campus Center', 'info');
+    store.showToast('Respawned at COMSATS Main Gate', 'info');
   };
 
   return (

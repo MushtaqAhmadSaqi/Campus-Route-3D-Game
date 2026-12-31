@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "fetch:osm": "node scripts/fetchCampusOSM.mjs"
+    "fetch:osm": "node scripts/fetchCampusOSM.mjs",
+    "fetch:satellite": "node scripts/fetchSatelliteMap.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

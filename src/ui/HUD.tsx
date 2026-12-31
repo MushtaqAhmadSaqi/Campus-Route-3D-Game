@@ -140,7 +140,7 @@ export function HUD({ data }: HUDProps) {
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-slate-950/65 px-3.5 py-2 text-white shadow-lg backdrop-blur-md">
-                <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                <span className="h-2 w-2 rounded-full bg-teal-400" />
                 <div>
                   <div className="text-xs font-semibold tracking-wide">
                     COMSATS University Islamabad
@@ -148,7 +148,7 @@ export function HUD({ data }: HUDProps) {
                   <div className="text-[10px] text-slate-300">
                     {isIndoors && currentIndoorLabel
                       ? `Indoors · ${currentIndoorLabel}`
-                      : 'Outdoors · COMSATS OSM Campus'}
+                      : 'Park Road Campus · Islamabad'}
                   </div>
                 </div>
               </div>

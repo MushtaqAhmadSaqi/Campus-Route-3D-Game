@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import campusBounds from '../data/campusBounds.json';
 import type { CampusOsmData } from '../data/osmTypes';
 import { playerRigState } from '../player/playerRigState';
 import {
@@ -9,6 +10,7 @@ import {
 import {
   latLonToWorldMeters,
   pointInPolygonXZ,
+  polygonBoundsXZ,
   polygonCentroidXZ,
   polygonToXZ,
   type XZ,
@@ -47,7 +49,8 @@ export function CampusMap({ data }: CampusMapProps) {
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const viewRef = useRef({ cx: -10, cz: 70, zoom: 1.45 });
+  const satImgRef = useRef<HTMLImageElement | null>(null);
+  const viewRef = useRef({ cx: -40, cz: 200, zoom: 0.95 });
   const dragRef = useRef<{ active: boolean; moved: boolean; lastX: number; lastY: number }>({
     active: false,
     moved: false,
@@ -59,9 +62,9 @@ export function CampusMap({ data }: CampusMapProps) {
   const pois = useMemo(() => buildCampusPois(data), [data]);
 
   const mapGeometry = useMemo(() => {
-    const areas = data.areas
-      .map((a) => ({ kind: a.kind, name: a.name, poly: polygonToXZ(a.polygon) }))
-      .filter((a) => a.poly.length >= 3);
+    const boundary = polygonToXZ(data.campusBoundary);
+    const bounds = polygonBoundsXZ(boundary);
+    const mainGateXZ = latLonToWorldMeters(data.mainGate.center[0], data.mainGate.center[1]);
     const roads = data.roads
       .filter((r) => !r.isIndoor && r.highway !== 'ladder' && r.points.length >= 2)
       .map((r) => ({
@@ -83,7 +86,7 @@ export function CampusMap({ data }: CampusMapProps) {
         };
       })
       .filter((b) => b.poly.length >= 3);
-    return { areas, roads, buildings };
+    return { boundary, bounds, mainGateXZ, roads, buildings };
   }, [data]);
 
   const filteredPois = useMemo(() => {
@@ -98,6 +101,28 @@ export function CampusMap({ data }: CampusMapProps) {
     });
   }, [pois, query, filter]);
 
+  const clampView = () => {
+    const b = mapGeometry.bounds;
+    const pad = 45;
+    viewRef.current.cx = Math.max(b.minX - pad, Math.min(b.maxX + pad, viewRef.current.cx));
+    viewRef.current.cz = Math.max(b.minZ - pad, Math.min(b.maxZ + pad, viewRef.current.cz));
+  };
+
+  const fitCampusToViewport = () => {
+    const b = mapGeometry.bounds;
+    viewRef.current.cx = (b.minX + b.maxX) * 0.5;
+    viewRef.current.cz = (b.minZ + b.maxZ) * 0.5;
+    const container = containerRef.current;
+    if (container) {
+      const rect = container.getBoundingClientRect();
+      const zx = (rect.width * 0.86) / Math.max(1, b.maxX - b.minX);
+      const zz = (rect.height * 0.86) / Math.max(1, b.maxZ - b.minZ);
+      viewRef.current.zoom = Math.max(0.55, Math.min(2.6, Math.min(zx, zz)));
+    } else {
+      viewRef.current.zoom = 0.88;
+    }
+  };
+
   const routeToDestination = (dest: NavigationDestination) => {
     const startXZ: XZ = [playerRigState.position.x, playerRigState.position.z];
     const result = findShortestPath(navGraph, startXZ, dest.position);
@@ -107,30 +132,39 @@ export function CampusMap({ data }: CampusMapProps) {
       totalDistance: result.totalDistance,
       remainingDistance: result.totalDistance,
     });
-    // Center softly toward midpoint between player and destination
     viewRef.current.cx = (startXZ[0] + dest.position[0]) * 0.5;
     viewRef.current.cz = (startXZ[1] + dest.position[1]) * 0.5;
+    clampView();
   };
 
   const centerOnPlayer = () => {
     viewRef.current.cx = playerRigState.position.x;
     viewRef.current.cz = playerRigState.position.z;
     viewRef.current.zoom = Math.max(1.5, viewRef.current.zoom);
+    clampView();
   };
 
   const adjustZoom = (factor: number) => {
-    viewRef.current.zoom = Math.max(0.45, Math.min(5.2, viewRef.current.zoom * factor));
+    viewRef.current.zoom = Math.max(0.5, Math.min(5.2, viewRef.current.zoom * factor));
   };
 
-  // Focus view onto player when opening map
+  // Load real Esri World Imagery satellite mosaic once for the map background
+  useEffect(() => {
+    const img = new Image();
+    img.src = '/textures/comsats-satellite.jpg';
+    img.onload = () => {
+      satImgRef.current = img;
+    };
+  }, []);
+
+  // Fit strictly to COMSATS campus bounds when opening map
   useEffect(() => {
     if (!mapOpen) return;
-    viewRef.current.cx = playerRigState.position.x;
-    viewRef.current.cz = playerRigState.position.z;
-    viewRef.current.zoom = 1.55;
+    fitCampusToViewport();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapOpen]);
 
-  // Live 60fps canvas rendering loop while map is open
+  // Live canvas rendering loop while map is open
   useEffect(() => {
     if (!mapOpen) return;
     let rafId = 0;
@@ -162,52 +196,41 @@ export function CampusMap({ data }: CampusMapProps) {
       const toSX = (wx: number) => cw * 0.5 + (wx - cx) * zoom;
       const toSY = (wz: number) => ch * 0.5 + (wz - cz) * zoom;
 
-      // Background
-      ctx.fillStyle = '#0b1220';
+      // Clean matte slate exterior outside COMSATS perimeter
+      ctx.fillStyle = '#0d131a';
       ctx.fillRect(0, 0, cw, ch);
 
-      // Subtle coordinate grid
-      const gridStep = zoom < 0.8 ? 100 : 50;
-      const minWX = cx - cw / (2 * zoom);
-      const maxWX = cx + cw / (2 * zoom);
-      const minWZ = cz - ch / (2 * zoom);
-      const maxWZ = cz + ch / (2 * zoom);
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (let gx = Math.floor(minWX / gridStep) * gridStep; gx <= maxWX; gx += gridStep) {
-        const sx = toSX(gx);
-        ctx.moveTo(sx, 0);
-        ctx.lineTo(sx, ch);
-      }
-      for (let gz = Math.floor(minWZ / gridStep) * gridStep; gz <= maxWZ; gz += gridStep) {
-        const sy = toSY(gz);
-        ctx.moveTo(0, sy);
-        ctx.lineTo(cw, sy);
-      }
-      ctx.stroke();
-
-      // Areas (parks, pitches, parking)
-      for (const area of mapGeometry.areas) {
+      const traceBoundary = () => {
         ctx.beginPath();
-        area.poly.forEach(([x, z], i) => {
+        mapGeometry.boundary.forEach(([x, z], i) => {
           if (i === 0) ctx.moveTo(toSX(x), toSY(z));
           else ctx.lineTo(toSX(x), toSY(z));
         });
         ctx.closePath();
-        if (area.kind === 'park' || area.kind === 'garden') {
-          ctx.fillStyle = 'rgba(34, 139, 76, 0.34)';
-        } else if (area.kind === 'pitch') {
-          ctx.fillStyle = 'rgba(22, 163, 74, 0.42)';
-        } else if (area.kind === 'parking') {
-          ctx.fillStyle = 'rgba(71, 85, 105, 0.55)';
-        } else {
-          ctx.fillStyle = 'rgba(161, 138, 92, 0.35)';
-        }
-        ctx.fill();
+      };
+
+      // Real Esri World Imagery satellite mosaic clipped strictly to COMSATS boundary polygon
+      ctx.save();
+      traceBoundary();
+      ctx.clip();
+
+      ctx.fillStyle = '#1f2b22';
+      ctx.fill();
+
+      const img = satImgRef.current;
+      if (img && img.complete && img.naturalWidth > 0) {
+        const wb = campusBounds.worldBounds;
+        const sx = toSX(wb.minX);
+        const sy = toSY(wb.minZ);
+        const sw = (wb.maxX - wb.minX) * zoom;
+        const sh = (wb.maxZ - wb.minZ) * zoom;
+        ctx.drawImage(img, sx, sy, sw, sh);
+        // Subtle darkening wash so building vectors & route lines stay crisp
+        ctx.fillStyle = 'rgba(10, 16, 22, 0.22)';
+        ctx.fillRect(sx, sy, sw, sh);
       }
 
-      // Roads & footways
+      // Roads & footways overlay
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       for (const road of mapGeometry.roads) {
@@ -216,20 +239,17 @@ export function CampusMap({ data }: CampusMapProps) {
           if (i === 0) ctx.moveTo(toSX(x), toSY(z));
           else ctx.lineTo(toSX(x), toSY(z));
         });
-        if (road.highway === 'secondary' || road.highway === 'secondary_link') {
-          ctx.strokeStyle = '#64748b';
-          ctx.lineWidth = Math.max(2.5, road.width * zoom * 0.8);
-        } else if (road.highway === 'tertiary' || road.highway === 'service' || road.highway === 'residential') {
-          ctx.strokeStyle = '#475569';
-          ctx.lineWidth = Math.max(1.8, road.width * zoom * 0.72);
+        if (road.highway === 'service' || road.highway === 'tertiary' || road.highway === 'residential') {
+          ctx.strokeStyle = 'rgba(226, 232, 240, 0.28)';
+          ctx.lineWidth = Math.max(1.5, road.width * zoom * 0.55);
         } else {
-          ctx.strokeStyle = road.isSteps ? '#94a3b8' : 'rgba(203, 213, 225, 0.5)';
-          ctx.lineWidth = Math.max(1.1, road.width * zoom * 0.55);
+          ctx.strokeStyle = road.isSteps ? 'rgba(245, 238, 220, 0.45)' : 'rgba(245, 238, 220, 0.22)';
+          ctx.lineWidth = Math.max(0.9, road.width * zoom * 0.4);
         }
         ctx.stroke();
       }
 
-      // Buildings
+      // Crisp architectural building footprint overlays
       const activeDest = useGameStore.getState().navRoute?.destination;
       for (const b of mapGeometry.buildings) {
         const isTarget = activeDest?.buildingId === b.id;
@@ -240,21 +260,29 @@ export function CampusMap({ data }: CampusMapProps) {
         });
         ctx.closePath();
         if (isTarget) {
-          ctx.fillStyle = 'rgba(56, 189, 248, 0.55)';
-          ctx.strokeStyle = '#7dd3fc';
+          ctx.fillStyle = 'rgba(217, 119, 6, 0.42)';
+          ctx.strokeStyle = '#fbbf24';
           ctx.lineWidth = 2.2;
         } else if (b.hasOsmIndoor) {
-          ctx.fillStyle = 'rgba(16, 185, 129, 0.34)';
-          ctx.strokeStyle = 'rgba(52, 211, 153, 0.85)';
+          ctx.fillStyle = 'rgba(15, 118, 110, 0.34)';
+          ctx.strokeStyle = 'rgba(94, 234, 212, 0.9)';
           ctx.lineWidth = 1.4;
         } else {
-          ctx.fillStyle = 'rgba(203, 213, 225, 0.25)';
-          ctx.strokeStyle = 'rgba(226, 232, 240, 0.45)';
+          ctx.fillStyle = 'rgba(241, 235, 224, 0.16)';
+          ctx.strokeStyle = 'rgba(245, 238, 220, 0.55)';
           ctx.lineWidth = 1;
         }
         ctx.fill();
         ctx.stroke();
       }
+
+      ctx.restore();
+
+      // Crisp COMSATS campus perimeter border
+      traceBoundary();
+      ctx.strokeStyle = 'rgba(212, 177, 95, 0.85)';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
 
       // Active A* navigation route line
       const activeRoute = useGameStore.getState().navRoute;
@@ -265,12 +293,12 @@ export function CampusMap({ data }: CampusMapProps) {
           if (i === 0) ctx.moveTo(toSX(x), toSY(z));
           else ctx.lineTo(toSX(x), toSY(z));
         });
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
-        ctx.lineWidth = 9;
+        ctx.strokeStyle = 'rgba(15, 118, 110, 0.45)';
+        ctx.lineWidth = 8;
         ctx.stroke();
 
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = '#2dd4bf';
+        ctx.lineWidth = 3;
         ctx.setLineDash([10, 6]);
         ctx.lineDashOffset = -(performance.now() * 0.04);
         ctx.stroke();
@@ -282,19 +310,35 @@ export function CampusMap({ data }: CampusMapProps) {
         const psy = toSY(dz);
         ctx.beginPath();
         ctx.arc(psx, psy, 9, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(244, 63, 94, 0.3)';
+        ctx.fillStyle = 'rgba(217, 119, 6, 0.35)';
         ctx.fill();
         ctx.beginPath();
         ctx.arc(psx, psy, 5, 0, Math.PI * 2);
-        ctx.fillStyle = '#fb7185';
+        ctx.fillStyle = '#d97706';
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 1.8;
         ctx.fill();
         ctx.stroke();
       }
 
+      // COMSATS Main Gate badge
+      const mgSX = toSX(mapGeometry.mainGateXZ[0]);
+      const mgSY = toSY(mapGeometry.mainGateXZ[1]);
+      ctx.fillStyle = 'rgba(20, 28, 38, 0.9)';
+      ctx.strokeStyle = '#d4b15f';
+      ctx.lineWidth = 1.4;
+      const gLabel = 'MAIN GATE';
+      ctx.font = '700 9px Inter, system-ui, sans-serif';
+      const gw = ctx.measureText(gLabel).width + 10;
+      ctx.fillRect(mgSX - gw * 0.5, mgSY - 8, gw, 16);
+      ctx.strokeRect(mgSX - gw * 0.5, mgSY - 8, gw, 16);
+      ctx.fillStyle = '#f5eedc';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(gLabel, mgSX, mgSY + 0.5);
+
       // Landmark labels (decluttered by zoom)
-      if (zoom >= 0.85) {
+      if (zoom >= 0.8) {
         ctx.font = '600 10px Inter, system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -307,24 +351,24 @@ export function CampusMap({ data }: CampusMapProps) {
           const lx = toSX(b.centroid[0]);
           const ly = toSY(b.centroid[1]);
           if (lx < -80 || lx > cw + 80 || ly < -20 || ly > ch + 20) continue;
-          if (!b.hasOsmIndoor && zoom < 1.25) continue;
+          if (!b.hasOsmIndoor && zoom < 1.2) continue;
           const label = b.name.length > 22 ? `${b.name.slice(0, 20)}…` : b.name;
-          ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+          ctx.fillStyle = 'rgba(13, 19, 26, 0.82)';
           const tw = ctx.measureText(label).width + 8;
           ctx.fillRect(lx - tw * 0.5, ly - 8, tw, 16);
-          ctx.fillStyle = b.hasOsmIndoor ? '#6ee7b7' : '#e2e8f0';
+          ctx.fillStyle = b.hasOsmIndoor ? '#5eead4' : '#f5eedc';
           ctx.fillText(label, lx, ly + 0.5);
         }
       }
 
-      // Parked / live bike pin
+      // Parked bike pin
       const bike = playerRigState.bike;
       if (bike.spawned && !bike.mounted) {
         const bx = toSX(bike.position.x);
         const by = toSY(bike.position.z);
         ctx.beginPath();
         ctx.arc(bx, by, 7, 0, Math.PI * 2);
-        ctx.fillStyle = '#f59e0b';
+        ctx.fillStyle = '#d97706';
         ctx.strokeStyle = '#0f172a';
         ctx.lineWidth = 2;
         ctx.fill();
@@ -336,7 +380,7 @@ export function CampusMap({ data }: CampusMapProps) {
         ctx.fillText('B', bx, by + 0.5);
       }
 
-      // Live player arrow (position + facingYaw)
+      // Live player arrow
       const px = toSX(playerRigState.position.x);
       const py = toSY(playerRigState.position.z);
       const heading = playerRigState.facingYaw;
@@ -347,7 +391,7 @@ export function CampusMap({ data }: CampusMapProps) {
 
       ctx.beginPath();
       ctx.arc(px, py, 12, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+      ctx.fillStyle = 'rgba(45, 212, 191, 0.28)';
       ctx.fill();
 
       ctx.beginPath();
@@ -356,7 +400,7 @@ export function CampusMap({ data }: CampusMapProps) {
       ctx.lineTo(px - fwdX * 3.5, py - fwdY * 3.5);
       ctx.lineTo(px - fwdX * 7 - perpX * 6.5, py - fwdY * 7 - perpY * 6.5);
       ctx.closePath();
-      ctx.fillStyle = '#38bdf8';
+      ctx.fillStyle = '#2dd4bf';
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 1.6;
       ctx.fill();
@@ -386,6 +430,7 @@ export function CampusMap({ data }: CampusMapProps) {
     dragRef.current.lastY = e.clientY;
     viewRef.current.cx -= dx / viewRef.current.zoom;
     viewRef.current.cz -= dy / viewRef.current.zoom;
+    clampView();
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -393,13 +438,14 @@ export function CampusMap({ data }: CampusMapProps) {
     dragRef.current.active = false;
     if (wasMoved) return;
 
-    // Click-to-route on any building or campus coordinate
     const rect = e.currentTarget.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
     const { cx, cz, zoom } = viewRef.current;
     const wx = cx + (sx - rect.width * 0.5) / zoom;
     const wz = cz + (sy - rect.height * 0.5) / zoom;
+
+    if (!pointInPolygonXZ([wx, wz], mapGeometry.boundary)) return;
 
     const hitBuilding = mapGeometry.buildings.find((b) =>
       pointInPolygonXZ([wx, wz], b.poly)
@@ -426,7 +472,7 @@ export function CampusMap({ data }: CampusMapProps) {
       id: `pin-${Math.round(wx)}-${Math.round(wz)}`,
       name: `Pinned Point (${Math.round(wx)}, ${Math.round(wz)})`,
       category: 'point',
-      subtitle: 'Custom map destination',
+      subtitle: 'Custom campus waypoint',
       position: [wx, wz],
     });
   };
@@ -441,23 +487,23 @@ export function CampusMap({ data }: CampusMapProps) {
     const wzBefore = viewRef.current.cz + (sy - rect.height * 0.5) / oldZoom;
 
     const nextZoom = Math.max(
-      0.45,
+      0.5,
       Math.min(5.2, oldZoom * (e.deltaY < 0 ? 1.15 : 0.87))
     );
     viewRef.current.zoom = nextZoom;
     viewRef.current.cx = wxBefore - (sx - rect.width * 0.5) / nextZoom;
     viewRef.current.cz = wzBefore - (sy - rect.height * 0.5) / nextZoom;
+    clampView();
   };
 
   return (
     <div className="fixed inset-0 z-40 flex bg-slate-950/90 text-white backdrop-blur-md">
-      {/* Searchable Sidebar */}
       <aside className="flex w-80 shrink-0 flex-col border-r border-white/10 bg-slate-900/95">
         <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
           <div>
             <h2 className="text-sm font-semibold tracking-wide">COMSATS Campus Map</h2>
             <p className="text-[11px] text-slate-400">
-              Click any building or path for A* routing
+              Satellite view cropped to campus boundary
             </p>
           </div>
           <button
@@ -474,8 +520,8 @@ export function CampusMap({ data }: CampusMapProps) {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search buildings, cafes, banks..."
-            className="w-full rounded-lg border border-white/15 bg-slate-950/80 px-3 py-1.5 text-xs text-white placeholder-slate-400 focus:border-sky-400 focus:outline-none"
+            placeholder="Search buildings, cafes, mosque..."
+            className="w-full rounded-lg border border-white/15 bg-slate-950/80 px-3 py-1.5 text-xs text-white placeholder-slate-400 focus:border-teal-400 focus:outline-none"
           />
           <div className="flex gap-1">
             {FILTER_TABS.map((t) => (
@@ -485,7 +531,7 @@ export function CampusMap({ data }: CampusMapProps) {
                 onClick={() => setFilter(t.id)}
                 className={`flex-1 rounded-md px-2 py-1 text-[11px] font-medium transition ${
                   filter === t.id
-                    ? 'bg-sky-500/25 text-sky-200 ring-1 ring-sky-400/50'
+                    ? 'bg-teal-600/30 text-teal-200 ring-1 ring-teal-400/50'
                     : 'bg-white/5 text-slate-300 hover:bg-white/10'
                 }`}
               >
@@ -496,23 +542,23 @@ export function CampusMap({ data }: CampusMapProps) {
         </div>
 
         {navRoute && (
-          <div className="border-b border-sky-400/30 bg-sky-950/40 p-3">
+          <div className="border-b border-teal-400/30 bg-teal-950/40 p-3">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-sky-300">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-teal-300">
                   Active Route
                 </div>
                 <div className="truncate text-xs font-semibold text-white">
                   {navRoute.destination.name}
                 </div>
-                <div className="mt-0.5 text-[11px] text-sky-200">
+                <div className="mt-0.5 text-[11px] text-teal-200">
                   {Math.round(navRoute.remainingDistance)}m remaining
                 </div>
               </div>
               <button
                 type="button"
                 onClick={clearNavRoute}
-                className="shrink-0 rounded-md border border-rose-400/40 bg-rose-500/20 px-2 py-1 text-[10px] font-semibold text-rose-200 hover:bg-rose-500/30"
+                className="shrink-0 rounded-md border border-amber-400/40 bg-amber-500/20 px-2 py-1 text-[10px] font-semibold text-amber-200 hover:bg-amber-500/30"
               >
                 Clear
               </button>
@@ -536,7 +582,7 @@ export function CampusMap({ data }: CampusMapProps) {
                     onClick={() => routeToDestination(poi)}
                     className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition ${
                       isSelected
-                        ? 'bg-sky-500/25 ring-1 ring-sky-400/60'
+                        ? 'bg-teal-600/25 ring-1 ring-teal-400/60'
                         : 'hover:bg-white/10'
                     }`}
                   >
@@ -551,12 +597,12 @@ export function CampusMap({ data }: CampusMapProps) {
                     <span
                       className={`h-2 w-2 shrink-0 rounded-full ${
                         poi.isWalkIn
-                          ? 'bg-emerald-400'
+                          ? 'bg-teal-400'
                           : poi.category === 'amenity'
                             ? 'bg-amber-400'
                             : poi.category === 'area'
                               ? 'bg-lime-400'
-                              : 'bg-sky-400'
+                              : 'bg-stone-300'
                       }`}
                     />
                   </button>
@@ -568,18 +614,17 @@ export function CampusMap({ data }: CampusMapProps) {
 
         <div className="flex flex-wrap items-center gap-3 border-t border-white/10 px-3 py-2 text-[10px] text-slate-400">
           <span className="flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-emerald-400" /> Walk-in
+            <span className="h-2 w-2 rounded-full bg-teal-400" /> Walk-in
           </span>
           <span className="flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-sky-400" /> You / Route
+            <span className="h-2 w-2 rounded-full bg-amber-400" /> Gate / Pin
           </span>
           <span className="flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-amber-400" /> Bike Pin
+            <span className="h-2 w-2 rounded-full bg-stone-300" /> Building
           </span>
         </div>
       </aside>
 
-      {/* Interactive Canvas Map Viewport */}
       <div ref={containerRef} className="relative flex-1 overflow-hidden">
         <canvas
           ref={canvasRef}
@@ -590,7 +635,6 @@ export function CampusMap({ data }: CampusMapProps) {
           className="h-full w-full cursor-crosshair touch-none"
         />
 
-        {/* Zoom & Center Controls */}
         <div className="pointer-events-auto absolute bottom-4 right-4 flex flex-col gap-1.5">
           <button
             type="button"
@@ -610,8 +654,16 @@ export function CampusMap({ data }: CampusMapProps) {
           </button>
           <button
             type="button"
+            onClick={fitCampusToViewport}
+            className="mt-1 rounded-lg border border-white/15 bg-slate-950/80 px-2.5 py-1.5 text-[11px] font-medium text-amber-200 shadow-lg backdrop-blur-md hover:bg-slate-800"
+            title="Fit full COMSATS campus"
+          >
+            Fit
+          </button>
+          <button
+            type="button"
             onClick={centerOnPlayer}
-            className="mt-1 rounded-lg border border-white/15 bg-slate-950/80 px-2.5 py-1.5 text-[11px] font-medium text-sky-200 shadow-lg backdrop-blur-md hover:bg-slate-800"
+            className="rounded-lg border border-white/15 bg-slate-950/80 px-2.5 py-1.5 text-[11px] font-medium text-teal-200 shadow-lg backdrop-blur-md hover:bg-slate-800"
             title="Center on player"
           >
             Me
@@ -619,7 +671,7 @@ export function CampusMap({ data }: CampusMapProps) {
         </div>
 
         <div className="pointer-events-none absolute left-4 top-4 rounded-lg border border-white/15 bg-slate-950/75 px-3 py-1.5 text-[11px] text-slate-200 backdrop-blur-md">
-          Drag to pan · Scroll to zoom · Click to route · ESC / M to close
+          Drag to pan · Scroll to zoom · Click inside campus to route · ESC / M to close
         </div>
       </div>
     </div>

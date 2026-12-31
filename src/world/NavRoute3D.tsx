@@ -180,18 +180,21 @@ export function NavRoute3D() {
 
   return (
     <group name="nav-route-3d">
-      {/* Glowing ground ribbon */}
+      {/* Clean architectural teal ground ribbon */}
       <mesh geometry={ribbonGeo}>
         <meshBasicMaterial
-          color="#38bdf8"
+          color="#0f766e"
           transparent
-          opacity={0.55}
+          opacity={0.62}
           side={THREE.DoubleSide}
           depthWrite={false}
+          polygonOffset
+          polygonOffsetFactor={-2}
+          polygonOffsetUnits={-2}
         />
       </mesh>
 
-      {/* Flowing animated ground chevrons */}
+      {/* Flowing directional chevrons */}
       {chevronCount > 0 && (
         <instancedMesh
           ref={chevronsRef}
@@ -199,44 +202,45 @@ export function NavRoute3D() {
           frustumCulled={false}
         >
           <meshBasicMaterial
-            color="#e0f2fe"
+            color="#f5eedc"
             transparent
-            opacity={0.92}
+            opacity={0.85}
             side={THREE.DoubleSide}
             depthWrite={false}
           />
         </instancedMesh>
       )}
 
-      {/* Vertical destination beacon */}
+      {/* Subtle architectural destination marker */}
       <group position={[destX, 0, destZ]}>
-        <mesh position={[0, 14, 0]}>
-          <cylinderGeometry args={[0.35, 0.75, 28, 12, 1, true]} />
+        <mesh position={[0, 12, 0]}>
+          <cylinderGeometry args={[0.18, 0.42, 24, 12, 1, true]} />
           <meshBasicMaterial
-            color="#fb7185"
+            color="#d97706"
             transparent
-            opacity={0.22}
+            opacity={0.18}
             side={THREE.DoubleSide}
             depthWrite={false}
           />
         </mesh>
         <mesh ref={beaconRingRef} position={[0, 0.16, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[1.6, 2.25, 28]} />
+          <ringGeometry args={[1.45, 1.95, 28]} />
           <meshBasicMaterial
-            color="#fb7185"
+            color="#d97706"
             transparent
-            opacity={0.85}
+            opacity={0.78}
             side={THREE.DoubleSide}
             depthWrite={false}
           />
         </mesh>
-        <mesh ref={beaconDiamondRef} position={[0, 4.6, 0]}>
-          <octahedronGeometry args={[0.75, 0]} />
+        <mesh ref={beaconDiamondRef} position={[0, 4.4, 0]}>
+          <octahedronGeometry args={[0.62, 0]} />
           <meshStandardMaterial
-            color="#fb7185"
-            emissive="#f43f5e"
-            emissiveIntensity={1.6}
-            roughness={0.2}
+            color="#d97706"
+            emissive="#b45309"
+            emissiveIntensity={0.65}
+            roughness={0.28}
+            metalness={0.5}
           />
         </mesh>
       </group>

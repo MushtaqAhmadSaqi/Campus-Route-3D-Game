@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { CampusOsmData } from '../data/osmTypes';
 import { BikeGrandPrix } from '../games/BikeGrandPrix';
@@ -8,6 +8,7 @@ import { MultiplayerManager } from '../multiplayer/MultiplayerManager';
 import { playerRigState } from '../player/playerRigState';
 import { useGameStore } from '../stores/useGameStore';
 import { BikeController } from './BikeController';
+import { CampusBoundaryWall } from './CampusBoundaryWall';
 import { CampusGround } from './CampusGround';
 import { CampusNPCs } from './CampusNPCs';
 import { CustomLandmarks } from './CustomLandmarks';
@@ -16,11 +17,12 @@ import type { ElevatorMarker, IndoorVolume } from './indoorGeometry';
 import { InstancedProps } from './InstancedProps';
 import { InteriorManager } from './InteriorManager';
 import { LandmarkLabels } from './LandmarkLabels';
+import { MainGateLandmark } from './MainGateLandmark';
 import { NavRoute3D } from './NavRoute3D';
 import { OsmIndoorBuilder } from './OsmIndoorBuilder';
 import { OutdoorBuildings, type PortalDoorSpec } from './OutdoorBuildings';
 import { pointInPolygonXZ } from './osmProjection';
-import { useState } from 'react';
+import { SurroundingTerrain } from './SurroundingTerrain';
 
 interface CampusWorldProps {
   data: CampusOsmData;
@@ -70,7 +72,10 @@ export function CampusWorld({ data }: CampusWorldProps) {
 
   return (
     <group name="campus-world">
+      <SurroundingTerrain data={data} />
       <CampusGround data={data} />
+      <CampusBoundaryWall data={data} />
+      <MainGateLandmark data={data} />
       <OutdoorBuildings data={data} onPortalsReady={handlePortalsReady} />
       <OsmIndoorBuilder
         data={data}

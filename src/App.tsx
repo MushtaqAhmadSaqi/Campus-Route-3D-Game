@@ -41,15 +41,15 @@ export function App() {
         shadows
         dpr={preset.dpr}
         camera={{
-          fov: 60,
-          near: 0.1,
-          far: 1200,
+          fov: 55,
+          near: 0.15,
+          far: 2400,
           position: [spawn.position[0], 4, spawn.position[2] + 6],
         }}
         gl={{
           antialias: true,
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.0,
+          toneMappingExposure: 1.05,
         }}
       >
         <Suspense fallback={null}>

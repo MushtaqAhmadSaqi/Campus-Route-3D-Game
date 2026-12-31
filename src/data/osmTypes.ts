@@ -96,6 +96,23 @@ export interface OsmDoorNode {
   tags: Record<string, string>;
 }
 
+export interface OsmGate {
+  id: number;
+  name: string;
+  center: LatLon;
+  endpoints: [LatLon, LatLon];
+  width: number;
+  axisYaw: number;
+  inwardYaw: number;
+  isMainGate: boolean;
+}
+
+export interface BoundaryOpening {
+  center: LatLon;
+  width: number;
+  label?: string;
+}
+
 export interface CampusOsmData {
   meta: {
     source: string;
@@ -117,6 +134,10 @@ export interface CampusOsmData {
       doors: number;
     };
   };
+  campusBoundary: LatLon[];
+  gates: OsmGate[];
+  mainGate: OsmGate;
+  boundaryOpenings: BoundaryOpening[];
   spawnPoint: {
     lat: number;
     lon: number;
