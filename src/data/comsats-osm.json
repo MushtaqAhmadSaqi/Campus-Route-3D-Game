@@ -1,7 +1,7 @@
 {
   "meta": {
     "source": "https://overpass-api.de/api/interpreter",
-    "fetchedAt": "2026-12-31T14:24:30.508Z",
+    "fetchedAt": "2026-12-31T14:28:38.856Z",
     "center": {
       "lat": 33.6518,
       "lon": 73.1566
@@ -23,9 +23,9 @@
     }
   },
   "spawnPoint": {
-    "lat": 33.650815563666285,
-    "lon": 73.15625084361879,
-    "yaw": 5.99355481109702,
+    "lat": 33.650785315239034,
+    "lon": 73.15629638992382,
+    "yaw": 0.17401711291824062,
     "label": "Outside Academic Block 1"
   },
   "buildings": [

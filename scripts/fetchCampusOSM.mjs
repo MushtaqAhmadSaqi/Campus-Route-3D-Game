@@ -812,19 +812,29 @@ async function main() {
     dirX /= dLen;
     dirZ /= dLen;
 
-    // Try nudging outward from entrance until clear of all building polygons
+    // Try nudging outward from entrance until clear of all building polygons and trees
     let chosenX = ex + dirX * 9;
     let chosenZ = ez + dirZ * 9;
-    for (const dist of [8, 12, 16, 20, 26, 32]) {
-      const tx = ex + dirX * dist;
-      const tz = ez + dirZ * dist;
-      const tLatLon = toLatLon(tx, tz);
-      const insideAny = buildings.some((b) => pointInPolygon(tLatLon, b.polygon));
-      if (!insideAny) {
+    const treeCoords = props
+      .filter((p) => p.kind === 'tree')
+      .map((p) => toMeters(p.lat, p.lon));
+    const lateralOffsets = [0, 5, -5, 10, -10];
+    let foundClear = false;
+    for (const dist of [10, 14, 18, 22, 26]) {
+      for (const lat of lateralOffsets) {
+        const tx = ex + dirX * dist - dirZ * lat;
+        const tz = ez + dirZ * dist + dirX * lat;
+        const tLatLon = toLatLon(tx, tz);
+        const insideAny = buildings.some((b) => pointInPolygon(tLatLon, b.polygon));
+        if (insideAny) continue;
+        const nearTree = treeCoords.some(([trx, trz]) => Math.hypot(trx - tx, trz - tz) < 5.0);
+        if (nearTree) continue;
         chosenX = tx;
         chosenZ = tz;
+        foundClear = true;
         break;
       }
+      if (foundClear) break;
     }
 
     const [sLat, sLon] = toLatLon(chosenX, chosenZ);

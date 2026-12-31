@@ -1,0 +1,76 @@
+import { useCallback, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import type { CampusOsmData } from '../data/osmTypes';
+import { playerRigState } from '../player/playerRigState';
+import { useGameStore } from '../stores/useGameStore';
+import { CampusGround } from './CampusGround';
+import type { ElevatorMarker, IndoorVolume } from './indoorGeometry';
+import { InstancedProps } from './InstancedProps';
+import { InteriorManager } from './InteriorManager';
+import { LandmarkLabels } from './LandmarkLabels';
+import { OsmIndoorBuilder } from './OsmIndoorBuilder';
+import { OutdoorBuildings, type PortalDoorSpec } from './OutdoorBuildings';
+import { pointInPolygonXZ } from './osmProjection';
+import { useState } from 'react';
+
+interface CampusWorldProps {
+  data: CampusOsmData;
+}
+
+export function CampusWorld({ data }: CampusWorldProps) {
+  const volumesRef = useRef<IndoorVolume[]>([]);
+  const [portals, setPortals] = useState<PortalDoorSpec[]>([]);
+  const [elevators, setElevators] = useState<ElevatorMarker[]>([]);
+
+  const handleVolumesReady = useCallback((vols: IndoorVolume[]) => {
+    volumesRef.current = vols;
+  }, []);
+
+  const handlePortalsReady = useCallback((list: PortalDoorSpec[]) => {
+    setPortals(list);
+  }, []);
+
+  const handleElevatorsReady = useCallback((list: ElevatorMarker[]) => {
+    setElevators(list);
+  }, []);
+
+  // Detect when player walks inside/outside an OSM indoor-mapped building
+  useFrame(() => {
+    const store = useGameStore.getState();
+    if (store.activeInterior) return;
+
+    const p = playerRigState.position;
+    let foundName: string | null = null;
+    for (const v of volumesRef.current) {
+      if (
+        p.x >= v.bounds.minX &&
+        p.x <= v.bounds.maxX &&
+        p.z >= v.bounds.minZ &&
+        p.z <= v.bounds.maxZ &&
+        p.y >= v.minY &&
+        p.y <= v.maxY &&
+        pointInPolygonXZ([p.x, p.z], v.polygon)
+      ) {
+        foundName = v.buildingName;
+        break;
+      }
+    }
+
+    store.setIndoorStatus(foundName !== null, foundName);
+  });
+
+  return (
+    <group name="campus-world">
+      <CampusGround data={data} />
+      <OutdoorBuildings data={data} onPortalsReady={handlePortalsReady} />
+      <OsmIndoorBuilder
+        data={data}
+        onVolumesReady={handleVolumesReady}
+        onElevatorsReady={handleElevatorsReady}
+      />
+      <InstancedProps data={data} />
+      <LandmarkLabels data={data} />
+      <InteriorManager portals={portals} elevators={elevators} />
+    </group>
+  );
+}

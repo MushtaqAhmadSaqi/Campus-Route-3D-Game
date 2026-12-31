@@ -1,122 +1,57 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { Suspense, useMemo } from 'react';
+import { Canvas } from '@react-three/fiber';
+import { Physics } from '@react-three/rapier';
+import * as THREE from 'three';
+import rawCampusData from './data/comsats-osm.json';
+import type { CampusOsmData } from './data/osmTypes';
+import { CameraRig } from './player/CameraRig';
+import { PlayerController } from './player/PlayerController';
+import { HUD } from './ui/HUD';
+import { CampusWorld } from './world/CampusWorld';
+import { LightingSystem } from './world/LightingSystem';
+import { latLonToWorldMeters } from './world/osmProjection';
 
-function App() {
-  const [count, setCount] = useState(0)
+const campusData = rawCampusData as unknown as CampusOsmData;
+
+export function App() {
+  const spawn = useMemo(() => {
+    const [x, z] = latLonToWorldMeters(
+      campusData.spawnPoint.lat,
+      campusData.spawnPoint.lon
+    );
+    return {
+      position: [x, 1.35, z] as [number, number, number],
+      yaw: campusData.spawnPoint.yaw ?? 0,
+    };
+  }, []);
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+    <div className="relative h-screen w-screen overflow-hidden bg-slate-950">
+      <Canvas
+        shadows
+        dpr={[1, 2]}
+        camera={{ fov: 60, near: 0.1, far: 1200, position: [spawn.position[0], 4, spawn.position[2] + 6] }}
+        gl={{
+          antialias: true,
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: 1.0,
+        }}
+      >
+        <Suspense fallback={null}>
+          <LightingSystem />
+          <Physics gravity={[0, -20, 0]}>
+            <CampusWorld data={campusData} />
+            <PlayerController
+              initialSpawn={spawn.position}
+              initialYaw={spawn.yaw}
+            />
+            <CameraRig />
+          </Physics>
+        </Suspense>
+      </Canvas>
+      <HUD />
+    </div>
+  );
 }
 
-export default App
+export default App;
