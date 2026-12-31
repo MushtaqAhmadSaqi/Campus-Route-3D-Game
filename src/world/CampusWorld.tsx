@@ -3,11 +3,14 @@ import { useFrame } from '@react-three/fiber';
 import type { CampusOsmData } from '../data/osmTypes';
 import { playerRigState } from '../player/playerRigState';
 import { useGameStore } from '../stores/useGameStore';
+import { BikeController } from './BikeController';
 import { CampusGround } from './CampusGround';
+import { DuskAmbience } from './DuskAmbience';
 import type { ElevatorMarker, IndoorVolume } from './indoorGeometry';
 import { InstancedProps } from './InstancedProps';
 import { InteriorManager } from './InteriorManager';
 import { LandmarkLabels } from './LandmarkLabels';
+import { NavRoute3D } from './NavRoute3D';
 import { OsmIndoorBuilder } from './OsmIndoorBuilder';
 import { OutdoorBuildings, type PortalDoorSpec } from './OutdoorBuildings';
 import { pointInPolygonXZ } from './osmProjection';
@@ -69,6 +72,9 @@ export function CampusWorld({ data }: CampusWorldProps) {
         onElevatorsReady={handleElevatorsReady}
       />
       <InstancedProps data={data} />
+      <DuskAmbience data={data} />
+      <BikeController />
+      <NavRoute3D />
       <LandmarkLabels data={data} />
       <InteriorManager portals={portals} elevators={elevators} />
     </group>

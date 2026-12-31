@@ -323,6 +323,7 @@ function StylizedHumanoidAvatar() {
     const t = state.clock.elapsedTime;
 
     let bodyBob = 0;
+    let bodyZ = 0;
     let torsoLean = 0;
     let torsoTwist = 0;
     let headBobX = 0;
@@ -400,20 +401,23 @@ function StylizedHumanoidAvatar() {
       lKneeX = rising ? 1.0 : 0.75;
       rKneeX = rising ? 0.65 : 0.9;
     } else if (anim === 'sit') {
-      // Ready for Phase 3 campus bike mode
-      bodyBob = -0.18;
-      torsoLean = 0.24;
-      lThighX = -1.35;
-      rThighX = -1.35;
-      lKneeX = 1.3;
-      rKneeX = 1.3;
-      lArmX = -0.85;
-      rArmX = -0.85;
-      lArmZ = 0.12;
-      rArmZ = -0.12;
-      lElbowX = -0.35;
-      rElbowX = -0.35;
-      headBobX = -0.18;
+      // Positioned cleanly on saddle (y=0.90, z=-0.24) with pedaling synced to bike crank
+      const ped = playerRigState.bike.pedalSpin;
+      const pedSin = Math.sin(ped);
+      bodyBob = 0.06;
+      bodyZ = -0.18;
+      torsoLean = 0.34;
+      lThighX = -0.95 + pedSin * 0.28;
+      rThighX = -0.95 - pedSin * 0.28;
+      lKneeX = 0.85 - pedSin * 0.24;
+      rKneeX = 0.85 + pedSin * 0.24;
+      lArmX = -1.05;
+      rArmX = -1.05;
+      lArmZ = 0.16;
+      rArmZ = -0.16;
+      lElbowX = -0.28;
+      rElbowX = -0.28;
+      headBobX = -0.26;
     } else {
       // Calm breathing idle
       const breath = Math.sin(t * 2.1);
@@ -433,6 +437,11 @@ function StylizedHumanoidAvatar() {
       bodyRef.current.position.y = THREE.MathUtils.lerp(
         bodyRef.current.position.y,
         bodyBob,
+        blend
+      );
+      bodyRef.current.position.z = THREE.MathUtils.lerp(
+        bodyRef.current.position.z,
+        bodyZ,
         blend
       );
     }
@@ -753,6 +762,21 @@ export function PlayerAvatar() {
     const group = avatarRootRef.current;
     if (!group) return;
 
+    const dt = Math.min(delta, 0.05);
+    const bike = playerRigState.bike;
+
+    if (bike.mounted) {
+      group.rotation.y = bike.yaw;
+      group.rotation.z = bike.leanAngle;
+      return;
+    }
+
+    group.rotation.z = THREE.MathUtils.lerp(
+      group.rotation.z,
+      0,
+      1 - Math.exp(-12 * dt)
+    );
+
     const targetYaw = playerRigState.facingYaw;
     if (useGameStore.getState().cameraMode === 'first') {
       // Snap facing in 1st-person so switching back to 3rd-person never spins
@@ -760,7 +784,6 @@ export function PlayerAvatar() {
       return;
     }
 
-    const dt = Math.min(delta, 0.05);
     let diff = targetYaw - group.rotation.y;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;

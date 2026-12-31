@@ -3,9 +3,30 @@ import type { RapierRigidBody } from '@react-three/rapier';
 
 export type PlayerAnimationState = 'idle' | 'walk' | 'run' | 'jump' | 'sit';
 
+export type PendingBikeAction = 'summon' | 'mount' | 'dismount' | null;
+
+export interface BikeRigState {
+  spawned: boolean;
+  mounted: boolean;
+  position: THREE.Vector3;
+  yaw: number;
+  speed: number;
+  steerAngle: number;
+  leanAngle: number;
+  wheelSpin: number;
+  pedalSpin: number;
+  pendingAction: PendingBikeAction;
+}
+
+export interface LightingRigState {
+  /** Smooth 0 (day) -> ~0.32 (golden-hour) -> 1 (dusk) factor read in useFrame */
+  duskFactor: number;
+}
+
 /**
  * Shared 60fps mutable state read/written inside `useFrame`.
- * Intentionally lives outside Zustand so movement & mouse look never trigger React re-renders.
+ * Intentionally lives outside Zustand so movement, biking, lighting & mouse look
+ * never trigger React re-renders.
  */
 export interface PlayerRigState {
   position: THREE.Vector3;
@@ -22,6 +43,8 @@ export interface PlayerRigState {
   cameraSnapNeeded: boolean;
   rigidBody: RapierRigidBody | null;
   pendingTeleport: { position: [number, number, number]; yaw?: number } | null;
+  bike: BikeRigState;
+  lighting: LightingRigState;
 }
 
 export const playerRigState: PlayerRigState = {
@@ -39,4 +62,19 @@ export const playerRigState: PlayerRigState = {
   cameraSnapNeeded: false,
   rigidBody: null,
   pendingTeleport: null,
+  bike: {
+    spawned: false,
+    mounted: false,
+    position: new THREE.Vector3(0, 0, 0),
+    yaw: 0,
+    speed: 0,
+    steerAngle: 0,
+    leanAngle: 0,
+    wheelSpin: 0,
+    pedalSpin: 0,
+    pendingAction: null,
+  },
+  lighting: {
+    duskFactor: 0,
+  },
 };

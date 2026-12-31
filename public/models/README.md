@@ -41,6 +41,11 @@ Place runtime `.glb` assets in this directory so Vite serves them statically und
 2. **Ready Player Me / Avaturn**: Download the `.glb`, verify height/orientation in Blender, attach humanoid animations, and save directly as `public/models/player.glb`.
 3. **Optimization**: Before committing, consider compressing meshes/textures with `npx @gltf-transform/cli optimize input.glb public/models/player.glb`.
 
-## Planned Assets
+## Custom Campus Bicycle (`bike.glb`) — Phase 3
 
-- **`bike.glb`** (Phase 3): Campus bicycle model for bike riding mode (`E` mount/dismount, `R` summon).
+`src/world/BikeModel.tsx` automatically detects `public/models/bike.glb` at build and dev time via the `virtual:campus-models` Vite plugin:
+
+- **When absent**: Zero network requests and zero `404` console errors. A procedural low-poly campus bicycle (frame, fork, handlebars, saddle, pedals, spokes, dusk LED headlight/taillight) is rendered automatically.
+- **When present**: Validated via GLB magic header inside `BikeErrorBoundary` + `Suspense`, auto-scaled to **`1.05m`** height, bottom wheels aligned to `y = 0`, and shadows enabled on all meshes.
+- **Orientation**: Right-handed **Y-up**, facing **`+Z`** forward, centered on `X = 0, Z = 0`.
+- **File Size Limit**: Recommended **`< 3 MB`** (`< 15,000` triangles).

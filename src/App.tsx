@@ -6,6 +6,7 @@ import rawCampusData from './data/comsats-osm.json';
 import type { CampusOsmData } from './data/osmTypes';
 import { CameraRig } from './player/CameraRig';
 import { PlayerController } from './player/PlayerController';
+import { CampusMap } from './ui/CampusMap';
 import { HUD } from './ui/HUD';
 import { CampusWorld } from './world/CampusWorld';
 import { LightingSystem } from './world/LightingSystem';
@@ -50,6 +51,7 @@ export function App() {
         </Suspense>
       </Canvas>
       <HUD />
+      <CampusMap data={campusData} />
     </div>
   );
 }

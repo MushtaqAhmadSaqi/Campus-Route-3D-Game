@@ -34,6 +34,20 @@ export const PLAYER_CONFIG = {
   shoulderHeight: 1.45,
 } as const;
 
+export const BIKE_CONFIG = {
+  topSpeed: 26.0, // ~2.5x sprint speed (94 km/h)
+  reverseTopSpeed: 5.0,
+  acceleration: 18.0,
+  brakeDeceleration: 28.0,
+  coastFriction: 5.5,
+  turnRate: 2.2,
+  maxLeanAngle: 0.36,
+  wheelRadius: 0.34,
+  summonDistance: 2.5,
+  interactDistance: 2.5,
+  dismountSideOffset: 1.2,
+} as const;
+
 export const PORTAL_POCKET_Y = -80;
 
 export interface TimeOfDayPreset {

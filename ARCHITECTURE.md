@@ -9,7 +9,7 @@ A 3D interactive web game of **COMSATS University Islamabad** (Park Road, `33.65
 | **Phase 0** | Vite + React 19 + TypeScript + R3F v9 + Rapier v2 + Zustand + Tailwind v4 scaffold, modular folders, docs, physics sandbox contracts | Complete (folded into Phase 1) |
 | **Phase 1** | Live Overpass OSM fetch (`src/data/comsats-osm.json`), 3D outdoor campus (buildings, roads, lawns, instanced trees/benches/water coolers, landmark labels), hybrid walkable interiors (interval-sweep OSM indoor buildings with doorways/stairs/elevators + `E` doorway portals for other buildings), spring-arm camera collision, indoor lighting adaptation | Complete |
 | **Phase 2** | Articulated low-poly humanoid fallback + zero-404 auto-loaded rigged `public/models/player.glb` (`THREE.AnimationMixer` via `useAnimations` with scored fuzzy matching and `0.2s` crossfades), refined 1st/3rd-person spring-arm camera (5-ray wall/doorway/roof collision, `2m–9m` zoom, teleport snapping), slope-aware stair feel, aligned Zustand store | Complete |
-| **Phase 3** | Bike riding mode (`E` mount/dismount, `R` summon), full Time-of-Day lighting polish (`T`), interactive 2D/3D campus map with A* shortest-path routing (`M`) | Planned |
+| **Phase 3** | Bike riding mode (`R` summon, `E` mount/dismount, arcade physics, lean/wheel spin, optional `bike.glb`), smooth Time-of-Day lighting (`T`) with Dusk instanced windows & streetlamps, interactive 2D Canvas campus map with A* shortest-path routing (`M`) and 3D ground ribbon/chevron/beacon guide | Complete |
 | **Phase 4** | Mini-games (Checkpoint Bike Race, Indoor Hide & Seek, Scavenger Hunt) and $0 online multiplayer via Trystero WebRTC (behind `IMultiplayerAdapter` so Supabase Realtime can swap in) | Planned |
 
 ## World Coordinate System
@@ -57,16 +57,22 @@ Campus-Route-3D-Game/
     │   ├── OsmIndoorBuilder.tsx     # Seamless walk-in OSM indoor-mapped buildings, stairs, elevators, roof colliders
     │   ├── InstancedProps.tsx       # InstancedMesh trees, benches, water coolers
     │   ├── LandmarkLabels.tsx       # Toggleable floating 3D landmark labels (L)
-    │   ├── LightingSystem.tsx       # Sky, sun shadows, Time-of-Day presets, smooth indoor lighting/exposure
-    │   ├── InteriorManager.tsx      # Proximity prompts + [E] portal enter/exit & elevator floor teleport
+    │   ├── LightingSystem.tsx       # Smooth Sky, sun shadows, ToD interpolation (T), indoor lighting adaptation
+    │   ├── DuskAmbience.tsx         # Lightweight instanced glowing building windows & campus streetlamps
+    │   ├── BikeModel.tsx            # Procedural campus bicycle + optional zero-404 bike.glb upgrade
+    │   ├── BikeController.tsx       # Bike summon (R), mount/dismount (E), arcade physics & wheel spin
+    │   ├── Pathfinding.ts           # OSM road graph (8m endpoint stitch) + binary-heap A* router & POIs
+    │   ├── NavRoute3D.tsx           # 3D ground ribbon, animated chevrons, destination beacon & arrival toast
+    │   ├── InteriorManager.tsx      # Closest-interactable [E] prompts for bike, portals & elevators
     │   └── PortalInteriorScene.tsx  # Furnished pocket interiors (CS lab, lecture hall, library, cafe, mosque)
     ├── player/
-    │   ├── playerRigState.ts        # Shared 60fps mutable rig state
+    │   ├── playerRigState.ts        # Shared 60fps mutable rig state (player, bike, lighting)
     │   ├── PlayerAvatar.tsx         # Articulated humanoid fallback + safe GLTF AnimationMixer loader
     │   ├── PlayerController.tsx     # Rapier capsule rigid body, slope-aware movement, teleports, shortcuts
     │   └── CameraRig.tsx            # Pointer Lock, 1st/3rd-person, 5-ray spring-arm wall/ceiling collision
     ├── ui/
-    │   ├── HUD.tsx                  # Campus badge, indoor/cam/anim status, FPS counter, portal fade, [E] prompt
+    │   ├── HUD.tsx                  # Campus badge, indoor/cam/anim/ToD status, speedometer, route, toast
+    │   ├── CampusMap.tsx            # Full-screen interactive 2D Canvas map + searchable A* route sidebar (M)
     │   └── ControlsHint.tsx         # Compact keycap legend
     └── multiplayer/
         └── MultiplayerAdapter.ts    # Phase 4 IMultiplayerAdapter interface & NoopMultiplayerAdapter stub

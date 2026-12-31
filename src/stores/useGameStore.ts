@@ -24,7 +24,7 @@ export interface ActivePortalInterior {
 }
 
 export interface InteractionPrompt {
-  kind: 'portal-enter' | 'portal-exit' | 'elevator';
+  kind: 'portal-enter' | 'portal-exit' | 'elevator' | 'bike-mount';
   label: string;
   detail?: string;
   payload?: unknown;
@@ -37,8 +37,37 @@ export interface MultiplayerState {
 }
 
 export interface BikeState {
+  spawned: boolean;
   mounted: boolean;
   position: [number, number, number] | null;
+  yaw: number;
+  speedKmh: number;
+  hasCustomModel: boolean;
+}
+
+export type NavigationCategory = 'building' | 'amenity' | 'area' | 'point';
+
+export interface NavigationDestination {
+  id: string;
+  name: string;
+  category: NavigationCategory;
+  subtitle?: string;
+  position: [number, number]; // [x, z] meters
+  buildingId?: number;
+  isWalkIn?: boolean;
+}
+
+export interface ActiveNavRoute {
+  destination: NavigationDestination;
+  waypoints: [number, number][]; // [x, z] meters
+  totalDistance: number;
+  remainingDistance: number;
+}
+
+export interface HudToast {
+  id: number;
+  message: string;
+  tone: 'info' | 'success' | 'warning';
 }
 
 interface GameStore {
@@ -59,6 +88,7 @@ interface GameStore {
   setIndoorStatus: (isIndoors: boolean, label: string | null) => void;
 
   bikeState: BikeState;
+  setBikeState: (partial: Partial<BikeState>) => void;
   setBikeMounted: (mounted: boolean) => void;
   setBikePosition: (position: [number, number, number] | null) => void;
 
@@ -68,6 +98,7 @@ interface GameStore {
   toggleLabels: () => void;
   mapOpen: boolean;
   setMapOpen: (open: boolean) => void;
+  toggleMap: () => void;
 
   isPointerLocked: boolean;
   setPointerLocked: (locked: boolean) => void;
@@ -77,6 +108,15 @@ interface GameStore {
 
   nearbyInteraction: InteractionPrompt | null;
   setNearbyInteraction: (prompt: InteractionPrompt | null) => void;
+
+  navRoute: ActiveNavRoute | null;
+  setNavRoute: (route: ActiveNavRoute | null) => void;
+  updateNavRemainingDistance: (meters: number) => void;
+  clearNavRoute: () => void;
+
+  toast: HudToast | null;
+  showToast: (message: string, tone?: 'info' | 'success' | 'warning') => void;
+  clearToast: () => void;
 
   multiplayer: MultiplayerState;
   setMultiplayerState: (partial: Partial<MultiplayerState>) => void;
@@ -94,6 +134,8 @@ interface GameStore {
   hasCustomAvatar: boolean;
   setHasCustomAvatar: (hasCustom: boolean) => void;
 }
+
+let toastSeq = 1;
 
 export const useGameStore = create<GameStore>((set) => ({
   cameraMode: 'third',
@@ -125,7 +167,16 @@ export const useGameStore = create<GameStore>((set) => ({
         : { isIndoors, currentIndoorLabel }
     ),
 
-  bikeState: { mounted: false, position: null },
+  bikeState: {
+    spawned: false,
+    mounted: false,
+    position: null,
+    yaw: 0,
+    speedKmh: 0,
+    hasCustomModel: false,
+  },
+  setBikeState: (partial) =>
+    set((s) => ({ bikeState: { ...s.bikeState, ...partial } })),
   setBikeMounted: (mounted) =>
     set((s) => ({ bikeState: { ...s.bikeState, mounted } })),
   setBikePosition: (position) =>
@@ -137,6 +188,7 @@ export const useGameStore = create<GameStore>((set) => ({
   toggleLabels: () => set((s) => ({ labelsVisible: !s.labelsVisible })),
   mapOpen: false,
   setMapOpen: (mapOpen) => set({ mapOpen }),
+  toggleMap: () => set((s) => ({ mapOpen: !s.mapOpen })),
 
   isPointerLocked: false,
   setPointerLocked: (isPointerLocked) => set({ isPointerLocked }),
@@ -146,6 +198,24 @@ export const useGameStore = create<GameStore>((set) => ({
 
   nearbyInteraction: null,
   setNearbyInteraction: (nearbyInteraction) => set({ nearbyInteraction }),
+
+  navRoute: null,
+  setNavRoute: (navRoute) => set({ navRoute }),
+  updateNavRemainingDistance: (meters) =>
+    set((s) => {
+      if (!s.navRoute) return s;
+      const rounded = Math.max(0, Math.round(meters));
+      if (Math.round(s.navRoute.remainingDistance) === rounded) return s;
+      return {
+        navRoute: { ...s.navRoute, remainingDistance: rounded },
+      };
+    }),
+  clearNavRoute: () => set({ navRoute: null }),
+
+  toast: null,
+  showToast: (message, tone = 'info') =>
+    set({ toast: { id: toastSeq++, message, tone } }),
+  clearToast: () => set({ toast: null }),
 
   multiplayer: { status: 'disconnected', roomId: null, peerCount: 0 },
   setMultiplayerState: (partial) =>

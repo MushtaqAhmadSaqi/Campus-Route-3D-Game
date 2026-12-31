@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { TIME_OF_DAY_PRESETS } from '../data/campusConfig';
+import { BIKE_CONFIG, TIME_OF_DAY_PRESETS } from '../data/campusConfig';
 import { playerRigState, type PlayerAnimationState } from '../player/playerRigState';
-import { useGameStore } from '../stores/useGameStore';
+import { useGameStore, type HudToast } from '../stores/useGameStore';
 import { ControlsHint } from './ControlsHint';
 
 const ANIM_BADGE_STYLES: Record<PlayerAnimationState, string> = {
@@ -19,6 +19,14 @@ const ANIM_DOT_COLORS: Record<PlayerAnimationState, string> = {
   jump: 'bg-sky-400',
   sit: 'bg-violet-400',
 };
+
+const TOAST_STYLES: Record<HudToast['tone'], string> = {
+  info: 'border-sky-400/50 bg-slate-950/85 text-sky-100',
+  success: 'border-emerald-400/60 bg-emerald-950/90 text-emerald-100',
+  warning: 'border-amber-400/60 bg-amber-950/90 text-amber-100',
+};
+
+const MAX_BIKE_KMH = Math.round(BIKE_CONFIG.topSpeed * 3.6);
 
 function FpsCounter() {
   const [fps, setFps] = useState(60);
@@ -67,10 +75,27 @@ export function HUD() {
   const nearbyInteraction = useGameStore((s) => s.nearbyInteraction);
   const playerAnimState = useGameStore((s) => s.playerAnimState);
   const hasCustomAvatar = useGameStore((s) => s.hasCustomAvatar);
+  const bikeState = useGameStore((s) => s.bikeState);
+  const navRoute = useGameStore((s) => s.navRoute);
+  const clearNavRoute = useGameStore((s) => s.clearNavRoute);
+  const toast = useGameStore((s) => s.toast);
+  const clearToast = useGameStore((s) => s.clearToast);
+  const mapOpen = useGameStore((s) => s.mapOpen);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => {
+      if (useGameStore.getState().toast?.id === toast.id) {
+        clearToast();
+      }
+    }, 2800);
+    return () => window.clearTimeout(timer);
+  }, [toast, clearToast]);
 
   const timeLabel = TIME_OF_DAY_PRESETS[timeOfDay].label;
   const animLabel =
     playerAnimState.charAt(0).toUpperCase() + playerAnimState.slice(1);
+  const speedPct = Math.min(100, Math.round((bikeState.speedKmh / MAX_BIKE_KMH) * 100));
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4">
@@ -83,43 +108,64 @@ export function HUD() {
       {/* Top bar */}
       <div className="flex items-start justify-between gap-4">
         {hudVisible ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-slate-950/65 px-3.5 py-2 text-white shadow-lg backdrop-blur-md">
-              <span className="h-2 w-2 rounded-full bg-emerald-400" />
-              <div>
-                <div className="text-xs font-semibold tracking-wide">
-                  COMSATS University Islamabad
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-slate-950/65 px-3.5 py-2 text-white shadow-lg backdrop-blur-md">
+                <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                <div>
+                  <div className="text-xs font-semibold tracking-wide">
+                    COMSATS University Islamabad
+                  </div>
+                  <div className="text-[10px] text-slate-300">
+                    {isIndoors && currentIndoorLabel
+                      ? `Indoors · ${currentIndoorLabel}`
+                      : 'Outdoors · COMSATS OSM Campus'}
+                  </div>
                 </div>
-                <div className="text-[10px] text-slate-300">
-                  {isIndoors && currentIndoorLabel
-                    ? `Indoors · ${currentIndoorLabel}`
-                    : 'Outdoors · COMSATS OSM Campus'}
-                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-white/15 bg-slate-950/60 px-2.5 py-1.5 text-[11px] text-slate-200 backdrop-blur-md">
+                <span className="rounded bg-white/10 px-1.5 py-0.5 text-white">
+                  [V] {cameraMode === 'third' ? '3rd Person' : '1st Person'}
+                </span>
+                <span
+                  className={`flex items-center gap-1.5 rounded bg-white/10 px-1.5 py-0.5 font-medium ${ANIM_BADGE_STYLES[playerAnimState]}`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${ANIM_DOT_COLORS[playerAnimState]}`}
+                  />
+                  {animLabel}
+                </span>
+                <span className="rounded bg-white/10 px-1.5 py-0.5 text-slate-300">
+                  {hasCustomAvatar ? 'Custom GLB' : 'Humanoid'}
+                </span>
+                <span className="rounded bg-white/10 px-1.5 py-0.5 text-amber-200">
+                  [T] {timeLabel}
+                </span>
+                <span className="rounded bg-white/10 px-1.5 py-0.5 text-sky-200">
+                  Labels {labelsVisible ? 'ON' : 'OFF'}
+                </span>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-white/15 bg-slate-950/60 px-2.5 py-1.5 text-[11px] text-slate-200 backdrop-blur-md">
-              <span className="rounded bg-white/10 px-1.5 py-0.5 text-white">
-                [V] {cameraMode === 'third' ? '3rd Person' : '1st Person'}
-              </span>
-              <span
-                className={`flex items-center gap-1.5 rounded bg-white/10 px-1.5 py-0.5 font-medium ${ANIM_BADGE_STYLES[playerAnimState]}`}
-              >
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${ANIM_DOT_COLORS[playerAnimState]}`}
-                />
-                {animLabel}
-              </span>
-              <span className="rounded bg-white/10 px-1.5 py-0.5 text-slate-300">
-                {hasCustomAvatar ? 'Custom GLB' : 'Humanoid'}
-              </span>
-              <span className="rounded bg-white/10 px-1.5 py-0.5 text-amber-200">
-                {timeLabel}
-              </span>
-              <span className="rounded bg-white/10 px-1.5 py-0.5 text-sky-200">
-                Labels {labelsVisible ? 'ON' : 'OFF'}
-              </span>
-            </div>
+            {navRoute && (
+              <div className="pointer-events-auto flex w-fit items-center gap-2.5 rounded-xl border border-sky-400/40 bg-slate-950/75 px-3 py-1.5 text-xs text-white shadow-lg backdrop-blur-md">
+                <span className="h-2 w-2 rounded-full bg-sky-400" />
+                <span className="max-w-[220px] truncate font-medium">
+                  Route → {navRoute.destination.name}
+                </span>
+                <span className="font-mono text-sky-300">
+                  {Math.round(navRoute.remainingDistance)}m
+                </span>
+                <button
+                  type="button"
+                  onClick={clearNavRoute}
+                  className="rounded border border-white/20 bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-slate-200 hover:bg-white/20"
+                >
+                  Clear
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div />
@@ -128,22 +174,35 @@ export function HUD() {
         {hudVisible && <FpsCounter />}
       </div>
 
-      {/* Center crosshair / click-to-explore prompt */}
-      <div className="pointer-events-none fixed inset-0 flex items-center justify-center">
-        {isPointerLocked ? (
-          <div className="h-1.5 w-1.5 rounded-full bg-white/85 shadow-[0_0_6px_rgba(0,0,0,0.85)]" />
-        ) : (
-          hudVisible && (
-            <div className="rounded-full border border-white/20 bg-slate-950/55 px-4 py-1.5 text-xs font-medium text-white/95 shadow-lg backdrop-blur-md">
-              Click canvas to look around · Drag fallback · Scroll to zoom · ESC to unlock
-            </div>
-          )
-        )}
-      </div>
+      {/* Transient toast banner */}
+      {toast && (
+        <div className="pointer-events-none fixed left-1/2 top-16 z-40 -translate-x-1/2">
+          <div
+            className={`rounded-full border px-4 py-1.5 text-xs font-semibold shadow-xl backdrop-blur-md ${TOAST_STYLES[toast.tone]}`}
+          >
+            {toast.message}
+          </div>
+        </div>
+      )}
 
-      {/* Bottom area: interaction prompt + controls hint */}
+      {/* Center crosshair / click-to-explore prompt */}
+      {!mapOpen && (
+        <div className="pointer-events-none fixed inset-0 flex items-center justify-center">
+          {isPointerLocked ? (
+            <div className="h-1.5 w-1.5 rounded-full bg-white/85 shadow-[0_0_6px_rgba(0,0,0,0.85)]" />
+          ) : (
+            hudVisible && (
+              <div className="rounded-full border border-white/20 bg-slate-950/55 px-4 py-1.5 text-xs font-medium text-white/95 shadow-lg backdrop-blur-md">
+                Click canvas to look around · Drag fallback · Scroll to zoom · ESC to unlock
+              </div>
+            )
+          )}
+        </div>
+      )}
+
+      {/* Bottom area: interaction prompt + bike speedometer + controls hint */}
       <div className="flex flex-col items-start gap-2">
-        {nearbyInteraction && (
+        {nearbyInteraction && !mapOpen && (
           <div className="self-center rounded-xl border border-sky-400/50 bg-slate-950/80 px-4 py-2.5 text-center text-white shadow-xl backdrop-blur-md">
             <div className="flex items-center justify-center gap-2 text-sm font-semibold">
               <kbd className="rounded border border-sky-300/60 bg-sky-500/25 px-2 py-0.5 font-mono text-xs text-sky-200">
@@ -159,7 +218,31 @@ export function HUD() {
           </div>
         )}
 
-        {hudVisible && <ControlsHint />}
+        <div className="flex w-full items-end justify-between gap-4">
+          {hudVisible ? <ControlsHint /> : <div />}
+
+          {hudVisible && bikeState.mounted && (
+            <div className="flex min-w-[148px] flex-col gap-1 rounded-2xl border border-sky-400/35 bg-slate-950/75 px-4 py-2.5 text-white shadow-xl backdrop-blur-md">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="font-mono text-2xl font-bold leading-none text-sky-300">
+                  {bikeState.speedKmh}
+                </span>
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-300">
+                  km/h · Bike
+                </span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/15">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-sky-400 to-amber-400 transition-[width] duration-100"
+                  style={{ width: `${speedPct}%` }}
+                />
+              </div>
+              <div className="text-[10px] text-slate-400">
+                [W/S] Drive · [A/D] Steer · [E] Dismount
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -1,101 +1,210 @@
-import { useRef } from 'react';
+import { useRef, type ComponentRef } from 'react';
 import { Sky } from '@react-three/drei';
-import { useFrame, useThree } from '@react-three/fiber';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { TIME_OF_DAY_PRESETS } from '../data/campusConfig';
+import { TIME_OF_DAY_PRESETS, type TimeOfDay } from '../data/campusConfig';
 import { playerRigState } from '../player/playerRigState';
 import { useGameStore } from '../stores/useGameStore';
 
+const DUSK_FACTOR_BY_TIME: Record<TimeOfDay, number> = {
+  morning: 0,
+  noon: 0,
+  'golden-hour': 0.34,
+  dusk: 1,
+};
+
+interface SkyLikeMesh {
+  material?: THREE.ShaderMaterial;
+}
+
 export function LightingSystem() {
-  const timeOfDay = useGameStore((s) => s.timeOfDay);
-  const preset = TIME_OF_DAY_PRESETS[timeOfDay];
-  const { gl } = useThree();
+  const initialPreset = TIME_OF_DAY_PRESETS.morning;
 
   const sunRef = useRef<THREE.DirectionalLight>(null);
   const ambRef = useRef<THREE.AmbientLight>(null);
   const hemiRef = useRef<THREE.HemisphereLight>(null);
   const indoorBounceRef = useRef<THREE.PointLight>(null);
+  const bgColorRef = useRef<THREE.Color>(null);
+  const fogRef = useRef<THREE.Fog>(null);
+  const skyRef = useRef<ComponentRef<typeof Sky>>(null);
 
-  useFrame((_, delta) => {
+  // Smooth interpolated state (lives in refs for 0 React re-renders)
+  const sunOffsetRef = useRef(new THREE.Vector3(...initialPreset.sunPosition));
+  const targetSunOffsetRef = useRef(new THREE.Vector3(...initialPreset.sunPosition));
+  const sunColorRef = useRef(new THREE.Color(initialPreset.sunColor));
+  const targetSunColorRef = useRef(new THREE.Color(initialPreset.sunColor));
+  const hemiSkyColorRef = useRef(new THREE.Color(initialPreset.hemiSkyColor));
+  const targetHemiSkyRef = useRef(new THREE.Color(initialPreset.hemiSkyColor));
+  const hemiGroundColorRef = useRef(new THREE.Color(initialPreset.hemiGroundColor));
+  const targetHemiGroundRef = useRef(new THREE.Color(initialPreset.hemiGroundColor));
+  const fogColorRef = useRef(new THREE.Color(initialPreset.fogColor));
+  const targetFogColorRef = useRef(new THREE.Color(initialPreset.fogColor));
+  const turbidityRef = useRef(initialPreset.skyTurbidity);
+  const rayleighRef = useRef(initialPreset.skyRayleigh);
+  const sunDirNormRef = useRef(new THREE.Vector3());
+
+  useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
-    const indoors = useGameStore.getState().isIndoors;
+    const { isIndoors, timeOfDay } = useGameStore.getState();
+    const preset = TIME_OF_DAY_PRESETS[timeOfDay];
     const targetPos = playerRigState.position;
+    const todBlend = 1 - Math.exp(-3.2 * dt);
+    const indoorBlend = 1 - Math.exp(-4.5 * dt);
+
+    // Update target vectors/colors without allocating new objects
+    targetSunOffsetRef.current.set(
+      preset.sunPosition[0],
+      preset.sunPosition[1],
+      preset.sunPosition[2]
+    );
+    sunOffsetRef.current.lerp(targetSunOffsetRef.current, todBlend);
+
+    targetSunColorRef.current.set(preset.sunColor);
+    sunColorRef.current.lerp(targetSunColorRef.current, todBlend);
+
+    targetHemiSkyRef.current.set(preset.hemiSkyColor);
+    hemiSkyColorRef.current.lerp(targetHemiSkyRef.current, todBlend);
+
+    targetHemiGroundRef.current.set(preset.hemiGroundColor);
+    hemiGroundColorRef.current.lerp(targetHemiGroundRef.current, todBlend);
+
+    targetFogColorRef.current.set(preset.fogColor);
+    fogColorRef.current.lerp(targetFogColorRef.current, todBlend);
+
+    turbidityRef.current = THREE.MathUtils.lerp(
+      turbidityRef.current,
+      preset.skyTurbidity,
+      todBlend
+    );
+    rayleighRef.current = THREE.MathUtils.lerp(
+      rayleighRef.current,
+      preset.skyRayleigh,
+      todBlend
+    );
+
+    // Drive dusk glow factor for building windows, streetlamps & bike lights
+    playerRigState.lighting.duskFactor = THREE.MathUtils.lerp(
+      playerRigState.lighting.duskFactor,
+      DUSK_FACTOR_BY_TIME[timeOfDay],
+      todBlend
+    );
+
+    if (bgColorRef.current) {
+      bgColorRef.current.copy(fogColorRef.current);
+    }
+    if (fogRef.current) {
+      fogRef.current.color.copy(fogColorRef.current);
+    }
+
+    // Smoothly update Sky shader uniforms
+    const skyObj = skyRef.current as unknown as SkyLikeMesh | null;
+    const uniforms = skyObj?.material?.uniforms;
+    if (uniforms) {
+      if (uniforms.sunPosition?.value instanceof THREE.Vector3) {
+        sunDirNormRef.current.copy(sunOffsetRef.current).normalize();
+        uniforms.sunPosition.value.copy(sunDirNormRef.current);
+      }
+      if (uniforms.turbidity) uniforms.turbidity.value = turbidityRef.current;
+      if (uniforms.rayleigh) uniforms.rayleigh.value = rayleighRef.current;
+    }
 
     // Keep shadow frustum centered near the player across the 1.3km campus
     if (sunRef.current) {
       sunRef.current.position.set(
-        targetPos.x + preset.sunPosition[0],
-        preset.sunPosition[1],
-        targetPos.z + preset.sunPosition[2]
+        targetPos.x + sunOffsetRef.current.x,
+        sunOffsetRef.current.y,
+        targetPos.z + sunOffsetRef.current.z
       );
       sunRef.current.target.position.set(targetPos.x, 0, targetPos.z);
       sunRef.current.target.updateMatrixWorld();
+      sunRef.current.color.copy(sunColorRef.current);
       sunRef.current.intensity = THREE.MathUtils.lerp(
         sunRef.current.intensity,
-        indoors ? preset.sunIntensity * 0.35 : preset.sunIntensity,
-        Math.min(1, dt * 4)
+        isIndoors ? preset.sunIntensity * 0.35 : preset.sunIntensity,
+        indoorBlend
       );
     }
 
     if (ambRef.current) {
-      const targetAmb = indoors ? Math.max(0.75, preset.ambientIntensity * 1.9) : preset.ambientIntensity;
+      const targetAmb = isIndoors
+        ? Math.max(0.75, preset.ambientIntensity * 1.9)
+        : preset.ambientIntensity;
       ambRef.current.intensity = THREE.MathUtils.lerp(
         ambRef.current.intensity,
         targetAmb,
-        Math.min(1, dt * 4)
+        indoorBlend
       );
     }
 
     if (hemiRef.current) {
-      const targetHemi = indoors ? Math.max(0.95, preset.hemiIntensity * 1.2) : preset.hemiIntensity;
+      hemiRef.current.color.copy(hemiSkyColorRef.current);
+      hemiRef.current.groundColor.copy(hemiGroundColorRef.current);
+      const targetHemi = isIndoors
+        ? Math.max(0.95, preset.hemiIntensity * 1.2)
+        : preset.hemiIntensity;
       hemiRef.current.intensity = THREE.MathUtils.lerp(
         hemiRef.current.intensity,
         targetHemi,
-        Math.min(1, dt * 4)
+        indoorBlend
       );
     }
 
     if (indoorBounceRef.current) {
-      indoorBounceRef.current.position.set(targetPos.x, targetPos.y + 2.2, targetPos.z);
+      indoorBounceRef.current.position.set(
+        targetPos.x,
+        targetPos.y + 2.2,
+        targetPos.z
+      );
       indoorBounceRef.current.intensity = THREE.MathUtils.lerp(
         indoorBounceRef.current.intensity,
-        indoors ? 12 : 0,
-        Math.min(1, dt * 5)
+        isIndoors ? 12 : 0,
+        indoorBlend
       );
     }
 
-    const targetExposure = indoors ? Math.min(1.22, preset.exposure * 1.18) : preset.exposure;
-    gl.toneMappingExposure = THREE.MathUtils.lerp(
-      gl.toneMappingExposure,
+    const targetExposure = isIndoors
+      ? Math.min(1.22, preset.exposure * 1.18)
+      : preset.exposure;
+    state.gl.toneMappingExposure = THREE.MathUtils.lerp(
+      state.gl.toneMappingExposure,
       targetExposure,
-      Math.min(1, dt * 3.5)
+      todBlend
     );
   });
 
   return (
     <>
-      <color attach="background" args={[preset.fogColor]} />
-      <fog attach="fog" args={[preset.fogColor, 140, 620]} />
+      <color ref={bgColorRef} attach="background" args={[initialPreset.fogColor]} />
+      <fog ref={fogRef} attach="fog" args={[initialPreset.fogColor, 140, 620]} />
 
       <Sky
+        ref={skyRef}
         distance={4500}
-        sunPosition={preset.sunPosition}
-        turbidity={preset.skyTurbidity}
-        rayleigh={preset.skyRayleigh}
+        sunPosition={initialPreset.sunPosition}
+        turbidity={initialPreset.skyTurbidity}
+        rayleigh={initialPreset.skyRayleigh}
         mieCoefficient={0.005}
         mieDirectionalG={0.8}
       />
 
-      <ambientLight ref={ambRef} intensity={preset.ambientIntensity} color="#ffffff" />
+      <ambientLight
+        ref={ambRef}
+        intensity={initialPreset.ambientIntensity}
+        color="#ffffff"
+      />
       <hemisphereLight
         ref={hemiRef}
-        args={[preset.hemiSkyColor, preset.hemiGroundColor, preset.hemiIntensity]}
+        args={[
+          initialPreset.hemiSkyColor,
+          initialPreset.hemiGroundColor,
+          initialPreset.hemiIntensity,
+        ]}
       />
       <directionalLight
         ref={sunRef}
-        position={preset.sunPosition}
-        color={preset.sunColor}
-        intensity={preset.sunIntensity}
+        position={initialPreset.sunPosition}
+        color={initialPreset.sunColor}
+        intensity={initialPreset.sunIntensity}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-bias={-0.0005}

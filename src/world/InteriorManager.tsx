@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { PLAYER_CONFIG } from '../data/campusConfig';
+import { BIKE_CONFIG, PLAYER_CONFIG } from '../data/campusConfig';
 import { playerRigState } from '../player/playerRigState';
 import { useGameStore, type InteractionPrompt } from '../stores/useGameStore';
 import type { ElevatorMarker } from './indoorGeometry';
@@ -25,7 +25,7 @@ export function InteriorManager({ portals, elevators }: InteriorManagerProps) {
   const lastPromptKey = useRef<string>('');
   const transitioningRef = useRef(false);
 
-  // Proximity detection in useFrame (reads mutable ref, updates Zustand ONLY on change)
+  // Proximity detection in useFrame (prioritizes closest interactable so bike never conflicts with portals)
   useFrame(() => {
     if (transitioningRef.current) return;
     const pos = playerRigState.position;
@@ -33,7 +33,13 @@ export function InteriorManager({ portals, elevators }: InteriorManagerProps) {
 
     let nextPrompt: InteractionPrompt | null = null;
 
-    if (store.activeInterior) {
+    if (store.bikeState.mounted) {
+      nextPrompt = {
+        kind: 'bike-mount',
+        label: 'Dismount Bike',
+        detail: 'Park bike here',
+      };
+    } else if (store.activeInterior) {
       const dx = pos.x - PORTAL_EXIT_POS[0];
       const dz = pos.z - PORTAL_EXIT_POS[2];
       if (Math.hypot(dx, dz) < 2.6 && pos.y < -40) {
@@ -44,10 +50,27 @@ export function InteriorManager({ portals, elevators }: InteriorManagerProps) {
         };
       }
     } else {
-      // Check elevators first when inside a mapped building
+      let bestDist = Infinity;
+
+      // Bike mount candidate
+      const bike = playerRigState.bike;
+      if (bike.spawned && !store.isIndoors) {
+        const dBike = Math.hypot(pos.x - bike.position.x, pos.z - bike.position.z);
+        if (dBike < BIKE_CONFIG.interactDistance && Math.abs(pos.y - bike.position.y) < 1.8) {
+          bestDist = dBike;
+          nextPrompt = {
+            kind: 'bike-mount',
+            label: 'Ride Bike',
+            detail: 'WASD to ride · E to dismount',
+          };
+        }
+      }
+
+      // Elevators inside mapped buildings
       for (const el of elevators) {
         const d = Math.hypot(pos.x - el.x, pos.z - el.z);
-        if (d < 2.4 && pos.y >= el.minY - 0.5 && pos.y <= el.maxY + 1.0) {
+        if (d < 2.4 && d < bestDist && pos.y >= el.minY - 0.5 && pos.y <= el.maxY + 1.0) {
+          bestDist = d;
           const curFloor = Math.max(0, Math.round(pos.y / PLAYER_CONFIG.floorHeight));
           const sorted = [...el.levels].sort((a, b) => a - b);
           const nextIdx = (sorted.indexOf(curFloor) + 1) % sorted.length;
@@ -58,24 +81,20 @@ export function InteriorManager({ portals, elevators }: InteriorManagerProps) {
             detail: `Press E or keys ${sorted.join(', ')}`,
             payload: { elevator: el, nextFloor },
           };
-          break;
         }
       }
 
-      // Check outdoor doorway portals
-      if (!nextPrompt) {
-        let bestDist = 2.8;
-        for (const p of portals) {
-          const d = Math.hypot(pos.x - p.x, pos.z - p.z);
-          if (d < bestDist && Math.abs(pos.y) < 3.0) {
-            bestDist = d;
-            nextPrompt = {
-              kind: 'portal-enter',
-              label: `Enter ${p.buildingName}`,
-              detail: 'Portal interior',
-              payload: p,
-            };
-          }
+      // Outdoor doorway portals
+      for (const p of portals) {
+        const d = Math.hypot(pos.x - p.x, pos.z - p.z);
+        if (d < 2.8 && d < bestDist && Math.abs(pos.y) < 3.0) {
+          bestDist = d;
+          nextPrompt = {
+            kind: 'portal-enter',
+            label: `Enter ${p.buildingName}`,
+            detail: 'Portal interior',
+            payload: p,
+          };
         }
       }
     }
@@ -87,16 +106,23 @@ export function InteriorManager({ portals, elevators }: InteriorManagerProps) {
     }
   });
 
-  // Handle [E] interaction and elevator direct floor selection (0-6)
+  // Handle [E] interaction for bike mount/dismount, portals, and elevators
   useEffect(() => {
+    const isEditable = (target: EventTarget | null) =>
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement ||
+      (target instanceof HTMLElement && target.isContentEditable);
+
     const onKeyDown = async (e: KeyboardEvent) => {
-      if (transitioningRef.current) return;
+      if (transitioningRef.current || e.repeat || isEditable(e.target)) return;
       const store = useGameStore.getState();
+      if (store.mapOpen) return;
+
       const prompt = store.nearbyInteraction;
-      if (!prompt) return;
 
       // Elevator direct floor keys
-      if (prompt.kind === 'elevator' && /^[0-6]$/.test(e.key)) {
+      if (prompt?.kind === 'elevator' && /^[0-6]$/.test(e.key)) {
         const { elevator } = prompt.payload as {
           elevator: ElevatorMarker;
           nextFloor: number;
@@ -111,6 +137,19 @@ export function InteriorManager({ portals, elevators }: InteriorManagerProps) {
       }
 
       if (e.code !== 'KeyE') return;
+
+      // Dismount if currently riding
+      if (store.bikeState.mounted) {
+        playerRigState.bike.pendingAction = 'dismount';
+        return;
+      }
+
+      if (!prompt) return;
+
+      if (prompt.kind === 'bike-mount') {
+        playerRigState.bike.pendingAction = 'mount';
+        return;
+      }
 
       if (prompt.kind === 'elevator') {
         const { elevator, nextFloor } = prompt.payload as {

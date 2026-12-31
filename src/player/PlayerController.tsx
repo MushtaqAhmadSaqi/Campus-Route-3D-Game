@@ -75,7 +75,7 @@ export function PlayerController({
     };
   }, []);
 
-  // Keyboard listeners + global shortcuts
+  // Keyboard listeners + global shortcuts (R summon bike, M campus map, V cam, T time, L labels, H HUD)
   useEffect(() => {
     const isEditableTarget = (target: EventTarget | null) =>
       target instanceof HTMLInputElement ||
@@ -85,20 +85,41 @@ export function PlayerController({
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (isEditableTarget(e.target)) {
+        if (e.code === 'Escape' && useGameStore.getState().mapOpen) {
+          useGameStore.getState().setMapOpen(false);
+        }
         return;
       }
+
+      const store = useGameStore.getState();
+
+      // Always allow toggling/closing map overlay
+      if (!e.repeat && e.code === 'KeyM') {
+        store.toggleMap();
+        keysRef.current = {};
+        jumpQueuedRef.current = false;
+        return;
+      }
+      if (!e.repeat && e.code === 'Escape' && store.mapOpen) {
+        store.setMapOpen(false);
+        return;
+      }
+
+      // Pause gameplay shortcuts while full-screen map is open
+      if (store.mapOpen) return;
+
       keysRef.current[e.code] = true;
 
-      if (e.code === 'Space' && !e.repeat) {
+      if (e.code === 'Space' && !e.repeat && !playerRigState.bike.mounted) {
         jumpQueuedRef.current = true;
       }
       if (e.repeat) return;
 
-      const store = useGameStore.getState();
       if (e.code === 'KeyV') store.toggleCameraMode();
       else if (e.code === 'KeyH') store.toggleHud();
       else if (e.code === 'KeyL') store.toggleLabels();
       else if (e.code === 'KeyT') store.cycleTimeOfDay();
+      else if (e.code === 'KeyR') playerRigState.bike.pendingAction = 'summon';
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
@@ -128,6 +149,11 @@ export function PlayerController({
     const dt = Math.min(delta, 0.05);
     const store = useGameStore.getState();
     let teleportedThisFrame = false;
+
+    if (store.mapOpen) {
+      keysRef.current = {};
+      jumpQueuedRef.current = false;
+    }
 
     // Handle pending teleports from portals or elevators
     if (playerRigState.pendingTeleport) {
@@ -178,102 +204,115 @@ export function PlayerController({
       airborneTimerRef.current += dt;
     }
 
-    // Camera-relative horizontal movement
-    const keys = keysRef.current;
-    const forwardInput =
-      (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) -
-      (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0);
-    const rightInput =
-      (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) -
-      (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0);
-
-    const yaw = playerRigState.yaw;
-    const sinY = Math.sin(yaw);
-    const cosY = Math.cos(yaw);
-
-    // Forward: (-sinY, -cosY), Right: (cosY, -sinY)
-    let moveX = -sinY * forwardInput + cosY * rightInput;
-    let moveZ = -cosY * forwardInput - sinY * rightInput;
-    const moveLen = Math.hypot(moveX, moveZ);
-    const isMoving = moveLen > 0.01;
-    const isSprinting =
-      isMoving && Boolean(keys['ShiftLeft'] || keys['ShiftRight']);
-
-    playerRigState.isMoving = isMoving;
-    playerRigState.isSprinting = isSprinting;
-
-    const speed = isSprinting
-      ? PLAYER_CONFIG.sprintSpeed
-      : PLAYER_CONFIG.walkSpeed;
-
-    let targetVx = 0;
-    let targetVz = 0;
-    if (isMoving) {
-      moveX /= moveLen;
-      moveZ /= moveLen;
-      targetVx = moveX * speed;
-      targetVz = moveZ * speed;
-      if (store.cameraMode === 'third') {
-        playerRigState.facingYaw = Math.atan2(moveX, moveZ);
-      }
-    }
-
-    // Keep player facing synced with camera look yaw in first-person mode
-    if (store.cameraMode === 'first') {
-      playerRigState.facingYaw = yaw + Math.PI;
-    }
-
-    const accelRate = grounded ? (isMoving ? 16 : onWalkableSlope ? 24 : 18) : 6;
-    const blend = 1 - Math.exp(-accelRate * dt);
-    const nextVx = THREE.MathUtils.lerp(vel.x, targetVx, blend);
-    const nextVz = THREE.MathUtils.lerp(vel.z, targetVz, blend);
-
-    let nextVy = vel.y;
-    let justJumped = false;
-    if (jumpQueuedRef.current) {
-      jumpQueuedRef.current = false;
-      if (coyoteTimerRef.current > 0) {
-        nextVy = PLAYER_CONFIG.jumpVelocity;
-        coyoteTimerRef.current = 0;
-        airborneTimerRef.current = AIRBORNE_ANIM_GRACE;
-        justJumped = true;
-      }
-    }
-
-    // Prevent slow backward sliding when standing idle on sloped stair ramps
-    const actualSpeed = Math.hypot(nextVx, nextVz);
-    let finalVx = nextVx;
-    let finalVz = nextVz;
-    if (!isMoving && onWalkableSlope && !justJumped && nextVy <= 0.1) {
-      if (actualSpeed < 0.35) {
-        finalVx = 0;
-        finalVz = 0;
-      }
-      if (nextVy < 0 && nextVy > -1.8) {
-        nextVy = 0;
-      }
-    }
-
-    body.setLinvel({ x: finalVx, y: nextVy, z: finalVz }, true);
-
-    const effectiveSpeed = Math.hypot(finalVx, finalVz);
-    playerRigState.horizontalSpeed = effectiveSpeed;
-    playerRigState.verticalVelocity = nextVy;
-
-    // Derive discrete animation state with brief airborne grace & speed hysteresis
-    const prevAnim = animStateRef.current;
+    const ridingBike = playerRigState.bike.mounted;
     let nextAnim: PlayerAnimationState = 'idle';
-    if (store.bikeState.mounted) {
+
+    if (ridingBike) {
+      // BikeController drives horizontal linear velocity while mounted
+      playerRigState.isMoving = Math.abs(playerRigState.bike.speed) > 0.2;
+      playerRigState.isSprinting = Math.abs(playerRigState.bike.speed) > 10.5;
+      playerRigState.verticalVelocity = vel.y;
+      if (store.cameraMode === 'first') {
+        playerRigState.facingYaw = playerRigState.yaw + Math.PI;
+      } else {
+        playerRigState.facingYaw = playerRigState.bike.yaw;
+      }
       nextAnim = 'sit';
-    } else if (!grounded && (nextVy > 1.5 || airborneTimerRef.current > AIRBORNE_ANIM_GRACE)) {
-      nextAnim = 'jump';
-    } else if (
-      isSprinting &&
-      effectiveSpeed > (prevAnim === 'run' ? 6.4 : 7.2)
-    ) {
-      nextAnim = 'run';
-    } else if (effectiveSpeed > (prevAnim === 'walk' || prevAnim === 'run' ? 0.28 : 0.42)) {
-      nextAnim = 'walk';
+    } else {
+      // Camera-relative horizontal movement
+      const keys = keysRef.current;
+      const forwardInput =
+        (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) -
+        (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0);
+      const rightInput =
+        (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) -
+        (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0);
+
+      const yaw = playerRigState.yaw;
+      const sinY = Math.sin(yaw);
+      const cosY = Math.cos(yaw);
+
+      // Forward: (-sinY, -cosY), Right: (cosY, -sinY)
+      let moveX = -sinY * forwardInput + cosY * rightInput;
+      let moveZ = -cosY * forwardInput - sinY * rightInput;
+      const moveLen = Math.hypot(moveX, moveZ);
+      const isMoving = moveLen > 0.01;
+      const isSprinting =
+        isMoving && Boolean(keys['ShiftLeft'] || keys['ShiftRight']);
+
+      playerRigState.isMoving = isMoving;
+      playerRigState.isSprinting = isSprinting;
+
+      const speed = isSprinting
+        ? PLAYER_CONFIG.sprintSpeed
+        : PLAYER_CONFIG.walkSpeed;
+
+      let targetVx = 0;
+      let targetVz = 0;
+      if (isMoving) {
+        moveX /= moveLen;
+        moveZ /= moveLen;
+        targetVx = moveX * speed;
+        targetVz = moveZ * speed;
+        if (store.cameraMode === 'third') {
+          playerRigState.facingYaw = Math.atan2(moveX, moveZ);
+        }
+      }
+
+      // Keep player facing synced with camera look yaw in first-person mode
+      if (store.cameraMode === 'first') {
+        playerRigState.facingYaw = yaw + Math.PI;
+      }
+
+      const accelRate = grounded ? (isMoving ? 16 : onWalkableSlope ? 24 : 18) : 6;
+      const blend = 1 - Math.exp(-accelRate * dt);
+      const nextVx = THREE.MathUtils.lerp(vel.x, targetVx, blend);
+      const nextVz = THREE.MathUtils.lerp(vel.z, targetVz, blend);
+
+      let nextVy = vel.y;
+      let justJumped = false;
+      if (jumpQueuedRef.current) {
+        jumpQueuedRef.current = false;
+        if (coyoteTimerRef.current > 0) {
+          nextVy = PLAYER_CONFIG.jumpVelocity;
+          coyoteTimerRef.current = 0;
+          airborneTimerRef.current = AIRBORNE_ANIM_GRACE;
+          justJumped = true;
+        }
+      }
+
+      // Prevent slow backward sliding when standing idle on sloped stair ramps
+      const actualSpeed = Math.hypot(nextVx, nextVz);
+      let finalVx = nextVx;
+      let finalVz = nextVz;
+      if (!isMoving && onWalkableSlope && !justJumped && nextVy <= 0.1) {
+        if (actualSpeed < 0.35) {
+          finalVx = 0;
+          finalVz = 0;
+        }
+        if (nextVy < 0 && nextVy > -1.8) {
+          nextVy = 0;
+        }
+      }
+
+      body.setLinvel({ x: finalVx, y: nextVy, z: finalVz }, true);
+
+      const effectiveSpeed = Math.hypot(finalVx, finalVz);
+      playerRigState.horizontalSpeed = effectiveSpeed;
+      playerRigState.verticalVelocity = nextVy;
+
+      // Derive discrete animation state with brief airborne grace & speed hysteresis
+      const prevAnim = animStateRef.current;
+      if (!grounded && (nextVy > 1.5 || airborneTimerRef.current > AIRBORNE_ANIM_GRACE)) {
+        nextAnim = 'jump';
+      } else if (
+        isSprinting &&
+        effectiveSpeed > (prevAnim === 'run' ? 6.4 : 7.2)
+      ) {
+        nextAnim = 'run';
+      } else if (effectiveSpeed > (prevAnim === 'walk' || prevAnim === 'run' ? 0.28 : 0.42)) {
+        nextAnim = 'walk';
+      }
     }
 
     animStateRef.current = nextAnim;
