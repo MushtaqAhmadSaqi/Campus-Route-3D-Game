@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { HAS_PLAYER_GLB } from 'virtual:campus-models';
 import {
   TIME_OF_DAY_ORDER,
   WEATHER_ORDER,
@@ -290,6 +291,8 @@ interface GameStore {
 
   isPointerLocked: boolean;
   setPointerLocked: (locked: boolean) => void;
+  hasInteracted: boolean;
+  markInteracted: () => void;
 
   portalFadeOpacity: number;
   setPortalFadeOpacity: (opacity: number) => void;
@@ -338,7 +341,7 @@ interface GameStore {
 let toastSeq = 1;
 
 export const useGameStore = create<GameStore>((set) => ({
-  cameraMode: 'third',
+  cameraMode: HAS_PLAYER_GLB ? 'third' : 'first',
   setCameraMode: (cameraMode) => set({ cameraMode }),
   toggleCameraMode: () =>
     set((s) => ({
@@ -393,7 +396,7 @@ export const useGameStore = create<GameStore>((set) => ({
 
   hudVisible: true,
   toggleHud: () => set((s) => ({ hudVisible: !s.hudVisible })),
-  labelsVisible: true,
+  labelsVisible: false,
   toggleLabels: () => set((s) => ({ labelsVisible: !s.labelsVisible })),
   mapOpen: false,
   setMapOpen: (mapOpen) => set({ mapOpen }),
@@ -446,6 +449,9 @@ export const useGameStore = create<GameStore>((set) => ({
 
   isPointerLocked: false,
   setPointerLocked: (isPointerLocked) => set({ isPointerLocked }),
+  hasInteracted: false,
+  markInteracted: () =>
+    set((s) => (s.hasInteracted ? s : { hasInteracted: true })),
 
   portalFadeOpacity: 0,
   setPortalFadeOpacity: (portalFadeOpacity) => set({ portalFadeOpacity }),

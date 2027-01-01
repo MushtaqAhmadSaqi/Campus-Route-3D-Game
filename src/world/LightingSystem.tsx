@@ -1,8 +1,6 @@
-import { useEffect, useRef, type ComponentRef } from 'react';
-import { Environment, Lightformer, Sky } from '@react-three/drei';
+import { useEffect, useMemo, useRef } from 'react';
+import { Environment, Lightformer } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
-import { Bloom, EffectComposer, ToneMapping, Vignette } from '@react-three/postprocessing';
-import { ToneMappingMode } from 'postprocessing';
 import * as THREE from 'three';
 import {
   QUALITY_PRESETS,
@@ -20,13 +18,115 @@ const DUSK_FACTOR_BY_TIME: Record<TimeOfDay, number> = {
   dusk: 1,
 };
 
-const SHADOW_FRUSTUM_HALF = 65;
+const SHADOW_FRUSTUM_HALF = 55;
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
-const OVERCAST_DAY = new THREE.Color('#7c8b9c');
-const OVERCAST_DUSK = new THREE.Color('#1d2436');
+const OVERCAST_DAY = new THREE.Color('#9ab0c4');
+const OVERCAST_DUSK = new THREE.Color('#232c42');
 
-interface SkyLikeMesh {
-  material?: THREE.ShaderMaterial;
+function seededRand(seed: number): () => number {
+  let s = seed % 2147483647;
+  if (s <= 0) s += 2147483646;
+  return () => {
+    s = (s * 16807) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+}
+
+/**
+ * Generates a crisp 2048x1024 equirectangular daytime Islamabad sky texture:
+ * vibrant azure zenith -> cerulean mid-sky -> bright soft horizon with layered
+ * sunlit white cumulus clouds that wrap seamlessly horizontally.
+ */
+function buildIslamabadSkyTexture(): THREE.CanvasTexture {
+  const w = 2048;
+  const h = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  const rand = seededRand(120419);
+
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0.0, '#1663b8');
+  grad.addColorStop(0.24, '#247ad6');
+  grad.addColorStop(0.41, '#58aff0');
+  grad.addColorStop(0.495, '#bce2fc');
+  grad.addColorStop(0.54, '#d3ecfd');
+  grad.addColorStop(1.0, '#8db9dc');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle sunlit atmospheric glow band near horizon
+  const haze = ctx.createRadialGradient(w * 0.28, h * 0.43, 18, w * 0.28, h * 0.43, 360);
+  haze.addColorStop(0, 'rgba(255, 251, 232, 0.55)');
+  haze.addColorStop(0.35, 'rgba(255, 245, 212, 0.18)');
+  haze.addColorStop(1, 'rgba(255, 245, 212, 0)');
+  ctx.fillStyle = haze;
+  ctx.fillRect(0, 0, w, h);
+
+  const drawWrapEllipse = (
+    cx: number,
+    cy: number,
+    rx: number,
+    ry: number,
+    fill: string | CanvasGradient
+  ) => {
+    for (const ox of [-w, 0, w]) {
+      const x = cx + ox;
+      if (x + rx < 0 || x - rx > w) continue;
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.ellipse(x, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+
+  // Distant soft cumulus cloud banks along the mid-horizon sky belt (y = 26%..47%)
+  const clusters = 24;
+  for (let i = 0; i < clusters; i++) {
+    const cx = rand() * w;
+    const cy = h * (0.28 + rand() * 0.17);
+    const scale = 0.72 + rand() * 0.95;
+    const puffs = 6 + Math.floor(rand() * 6);
+
+    // Cool soft-blue cloud underside shadow puffs
+    for (let p = 0; p < puffs; p++) {
+      const px = cx + (rand() - 0.5) * 165 * scale;
+      const py = cy + (6 + rand() * 14) * scale;
+      const rx = (28 + rand() * 34) * scale;
+      const ry = (14 + rand() * 14) * scale;
+      drawWrapEllipse(px, py, rx, ry, 'rgba(192, 219, 244, 0.55)');
+    }
+
+    // Crisp bright sunlit white cumulus puffs
+    for (let p = 0; p < puffs + 2; p++) {
+      const px = cx + (rand() - 0.5) * 145 * scale;
+      const py = cy + (rand() - 0.65) * 24 * scale;
+      const rx = (22 + rand() * 32) * scale;
+      const ry = (14 + rand() * 18) * scale;
+      const g = ctx.createRadialGradient(px, py - ry * 0.25, 2, px, py, Math.max(rx, ry));
+      g.addColorStop(0, 'rgba(255, 255, 255, 0.84)');
+      g.addColorStop(0.6, 'rgba(245, 250, 255, 0.62)');
+      g.addColorStop(1, 'rgba(225, 240, 255, 0)');
+      drawWrapEllipse(px, py, rx, ry, g);
+    }
+  }
+
+  // Higher wispy cirrus streaks
+  for (let i = 0; i < 16; i++) {
+    const cx = rand() * w;
+    const cy = h * (0.14 + rand() * 0.14);
+    const rx = 90 + rand() * 110;
+    const ry = 8 + rand() * 10;
+    drawWrapEllipse(cx, cy, rx, ry, 'rgba(255, 255, 255, 0.18)');
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 export function LightingSystem() {
@@ -40,7 +140,15 @@ export function LightingSystem() {
   const indoorBounceRef = useRef<THREE.PointLight>(null);
   const bgColorRef = useRef<THREE.Color>(null);
   const fogRef = useRef<THREE.FogExp2>(null);
-  const skyRef = useRef<ComponentRef<typeof Sky>>(null);
+  const skyDomeRef = useRef<THREE.Mesh>(null);
+  const skyMatRef = useRef<THREE.MeshBasicMaterial>(null);
+
+  const skyTexture = useMemo(() => buildIslamabadSkyTexture(), []);
+  useEffect(() => {
+    return () => {
+      skyTexture.dispose();
+    };
+  }, [skyTexture]);
 
   const sunOffsetRef = useRef(new THREE.Vector3(...initialPreset.sunPosition));
   const targetSunOffsetRef = useRef(new THREE.Vector3(...initialPreset.sunPosition));
@@ -52,10 +160,9 @@ export function LightingSystem() {
   const targetHemiGroundRef = useRef(new THREE.Color(initialPreset.hemiGroundColor));
   const fogColorRef = useRef(new THREE.Color(initialPreset.fogColor));
   const targetFogColorRef = useRef(new THREE.Color(initialPreset.fogColor));
+  const skyTintRef = useRef(new THREE.Color('#ffffff'));
+  const targetSkyTintRef = useRef(new THREE.Color('#ffffff'));
   const overcastTargetRef = useRef(new THREE.Color());
-  const turbidityRef = useRef(initialPreset.skyTurbidity);
-  const rayleighRef = useRef(initialPreset.skyRayleigh);
-  const sunDirNormRef = useRef(new THREE.Vector3());
   const lightFwdRef = useRef(new THREE.Vector3());
   const lightRightRef = useRef(new THREE.Vector3());
   const lightUpRef = useRef(new THREE.Vector3());
@@ -87,18 +194,17 @@ export function LightingSystem() {
     const preset = TIME_OF_DAY_PRESETS[timeOfDay];
     const wPreset = WEATHER_PRESETS[weather];
     const qPreset = QUALITY_PRESETS[curQuality];
-    const desiredToneMapping = qPreset.postProcessing
-      ? THREE.NoToneMapping
-      : THREE.ACESFilmicToneMapping;
-    if (state.gl.toneMapping !== desiredToneMapping) {
-      state.gl.toneMapping = desiredToneMapping;
+
+    // Always use native WebGL ACESFilmicToneMapping (zero post-processing overhead)
+    if (state.gl.toneMapping !== THREE.ACESFilmicToneMapping) {
+      state.gl.toneMapping = THREE.ACESFilmicToneMapping;
     }
+
     const targetPos = playerRigState.position;
     const todBlend = 1 - Math.exp(-3.0 * dt);
     const weatherBlend = 1 - Math.exp(-2.0 * dt);
     const indoorBlend = 1 - Math.exp(-4.5 * dt);
 
-    // Smoothly blend wind & rain factors shared across grass, trees, roads, and particles
     playerRigState.lighting.windStrength = THREE.MathUtils.lerp(
       playerRigState.lighting.windStrength,
       wPreset.windStrength,
@@ -139,17 +245,26 @@ export function LightingSystem() {
     targetFogColorRef.current.lerp(overcastTargetRef.current, wPreset.overcastTint);
     fogColorRef.current.lerp(targetFogColorRef.current, todBlend);
 
-    const targetTurbidity = preset.skyTurbidity + wPreset.skyTurbidityAdd;
-    turbidityRef.current = THREE.MathUtils.lerp(
-      turbidityRef.current,
-      targetTurbidity,
-      todBlend
-    );
-    rayleighRef.current = THREE.MathUtils.lerp(
-      rayleighRef.current,
-      preset.skyRayleigh,
-      todBlend
-    );
+    // Keep sky dome vibrant during clear daytime; smoothly tint for golden-hour, dusk, rain
+    if (timeOfDay === 'morning' || timeOfDay === 'noon') {
+      targetSkyTintRef.current.set('#ffffff');
+    } else if (timeOfDay === 'golden-hour') {
+      targetSkyTintRef.current.set('#ffcfb0');
+    } else {
+      targetSkyTintRef.current.set('#283760');
+    }
+    if (rainFactor > 0.02) {
+      targetSkyTintRef.current.lerp(overcastTargetRef.current, rainFactor * 0.65);
+    }
+    skyTintRef.current.lerp(targetSkyTintRef.current, todBlend);
+
+    if (skyDomeRef.current) {
+      skyDomeRef.current.position.set(targetPos.x, 0, targetPos.z);
+      skyDomeRef.current.rotation.y += dt * 0.0045;
+    }
+    if (skyMatRef.current) {
+      skyMatRef.current.color.copy(skyTintRef.current);
+    }
 
     if (bgColorRef.current) {
       bgColorRef.current.copy(fogColorRef.current);
@@ -166,19 +281,8 @@ export function LightingSystem() {
       );
     }
 
-    const skyObj = skyRef.current as unknown as SkyLikeMesh | null;
-    const uniforms = skyObj?.material?.uniforms;
-    if (uniforms) {
-      if (uniforms.sunPosition?.value instanceof THREE.Vector3) {
-        sunDirNormRef.current.copy(sunOffsetRef.current).normalize();
-        uniforms.sunPosition.value.copy(sunDirNormRef.current);
-      }
-      if (uniforms.turbidity) uniforms.turbidity.value = turbidityRef.current;
-      if (uniforms.rayleigh) uniforms.rayleigh.value = rayleighRef.current;
-    }
-
     if (sunRef.current) {
-      // Light-space texel snapping so ±65m follow shadows never shimmer on sloped terrain
+      // Light-space texel snapping so ±55m follow shadows never shimmer on sloped terrain
       lightFwdRef.current.copy(sunOffsetRef.current).normalize();
       lightRightRef.current.crossVectors(WORLD_UP, lightFwdRef.current);
       if (lightRightRef.current.lengthSq() < 1e-5) {
@@ -206,7 +310,11 @@ export function LightingSystem() {
       sunRef.current.target.updateMatrixWorld();
       sunRef.current.color.copy(sunColorRef.current);
 
-      const weatherDim = THREE.MathUtils.lerp(1, wPreset.sunDim, rainFactor * 0.9 + 0.1 * (wPreset.sunDim < 1 ? 1 : 0));
+      const weatherDim = THREE.MathUtils.lerp(
+        1,
+        wPreset.sunDim,
+        rainFactor * 0.9 + 0.1 * (wPreset.sunDim < 1 ? 1 : 0)
+      );
       const targetSunInt = (isIndoors ? preset.sunIntensity * 0.25 : preset.sunIntensity) * weatherDim;
       sunRef.current.intensity = THREE.MathUtils.lerp(
         sunRef.current.intensity,
@@ -217,8 +325,8 @@ export function LightingSystem() {
 
     if (ambRef.current) {
       const targetAmb = isIndoors
-        ? Math.max(0.72, preset.ambientIntensity * 2.0)
-        : preset.ambientIntensity + rainFactor * 0.1;
+        ? Math.max(0.7, preset.ambientIntensity * 2.1)
+        : preset.ambientIntensity + rainFactor * 0.08;
       ambRef.current.intensity = THREE.MathUtils.lerp(
         ambRef.current.intensity,
         targetAmb,
@@ -230,7 +338,7 @@ export function LightingSystem() {
       hemiRef.current.color.copy(hemiSkyColorRef.current);
       hemiRef.current.groundColor.copy(hemiGroundColorRef.current);
       const targetHemi = isIndoors
-        ? Math.max(0.85, preset.hemiIntensity * 1.15)
+        ? Math.max(0.85, preset.hemiIntensity * 1.1)
         : preset.hemiIntensity;
       hemiRef.current.intensity = THREE.MathUtils.lerp(
         hemiRef.current.intensity,
@@ -240,11 +348,7 @@ export function LightingSystem() {
     }
 
     if (indoorBounceRef.current) {
-      indoorBounceRef.current.position.set(
-        targetPos.x,
-        targetPos.y + 2.2,
-        targetPos.z
-      );
+      indoorBounceRef.current.position.set(targetPos.x, targetPos.y + 2.2, targetPos.z);
       indoorBounceRef.current.intensity = THREE.MathUtils.lerp(
         indoorBounceRef.current.intensity,
         isIndoors ? 9.5 : 0,
@@ -253,8 +357,8 @@ export function LightingSystem() {
     }
 
     const targetExposure = isIndoors
-      ? Math.min(1.18, preset.exposure * 1.12)
-      : preset.exposure - rainFactor * 0.04;
+      ? Math.min(1.18, preset.exposure * 1.1)
+      : preset.exposure - rainFactor * 0.05;
     state.gl.toneMappingExposure = THREE.MathUtils.lerp(
       state.gl.toneMappingExposure,
       targetExposure,
@@ -271,63 +375,50 @@ export function LightingSystem() {
         args={[initialPreset.fogColor, initialPreset.fogDensity]}
       />
 
-      <Sky
-        ref={skyRef}
-        distance={4500}
-        sunPosition={initialPreset.sunPosition}
-        turbidity={initialPreset.skyTurbidity}
-        rayleigh={initialPreset.skyRayleigh}
-        mieCoefficient={0.0055}
-        mieDirectionalG={0.82}
-      />
+      {/* Vibrant clear blue Islamabad sky dome with slowly rotating sunlit white cumulus clouds */}
+      <mesh ref={skyDomeRef} name="islamabad-sky-dome" renderOrder={-1000}>
+        <sphereGeometry args={[1800, 32, 20]} />
+        <meshBasicMaterial
+          ref={skyMatRef}
+          map={skyTexture}
+          side={THREE.BackSide}
+          depthWrite={false}
+          fog={false}
+          toneMapped={false}
+        />
+      </mesh>
 
-      {/* Zero-network procedural urban-sky IBL environment so glass & wet roads reflect sky light */}
-      <Environment resolution={256} frames={1} environmentIntensity={0.45}>
+      {/* Lightweight 128px procedural sky/sun/ground IBL for crisp glass reflections */}
+      <Environment resolution={128} frames={1} environmentIntensity={0.42}>
         <Lightformer
           form="rect"
-          intensity={1.65}
-          color="#a8ccf5"
+          intensity={1.8}
+          color="#87c5ff"
           position={[0, 14, 0]}
           rotation={[Math.PI / 2, 0, 0]}
           scale={[34, 34, 1]}
         />
         <Lightformer
           form="ring"
-          intensity={1.25}
-          color="#dfe9f5"
-          position={[0, 3.5, -16]}
+          intensity={1.35}
+          color="#e8f3ff"
+          position={[0, 4, -16]}
           scale={[28, 9, 1]}
         />
         <Lightformer
           form="circle"
-          intensity={3.2}
-          color="#fff1d6"
-          position={[14, 9, 10]}
+          intensity={3.4}
+          color="#fff4d8"
+          position={[14, 10, 10]}
           scale={5.5}
         />
         <Lightformer
           form="rect"
-          intensity={0.45}
-          color="#787266"
+          intensity={0.7}
+          color="#c7b296"
           position={[0, -6, 0]}
           rotation={[-Math.PI / 2, 0, 0]}
           scale={[36, 36, 1]}
-        />
-        <Lightformer
-          form="rect"
-          intensity={0.6}
-          color="#c8bfb0"
-          position={[-16, 2, 0]}
-          rotation={[0, Math.PI / 2, 0]}
-          scale={[24, 6, 1]}
-        />
-        <Lightformer
-          form="rect"
-          intensity={0.6}
-          color="#c5d0dc"
-          position={[16, 2, 0]}
-          rotation={[0, -Math.PI / 2, 0]}
-          scale={[24, 6, 1]}
         />
       </Environment>
 
@@ -351,14 +442,14 @@ export function LightingSystem() {
         intensity={initialPreset.sunIntensity}
         castShadow={qualityPreset.shadowsEnabled}
         shadow-mapSize={[qualityPreset.shadowMapSize, qualityPreset.shadowMapSize]}
-        shadow-bias={-0.0004}
-        shadow-normalBias={0.04}
+        shadow-bias={-0.00035}
+        shadow-normalBias={0.035}
         shadow-camera-left={-SHADOW_FRUSTUM_HALF}
         shadow-camera-right={SHADOW_FRUSTUM_HALF}
         shadow-camera-top={SHADOW_FRUSTUM_HALF}
         shadow-camera-bottom={-SHADOW_FRUSTUM_HALF}
         shadow-camera-near={1}
-        shadow-camera-far={340}
+        shadow-camera-far={300}
       />
       <pointLight
         ref={indoorBounceRef}
@@ -367,14 +458,6 @@ export function LightingSystem() {
         decay={2}
         color="#fff6e0"
       />
-
-      {qualityPreset.postProcessing && (
-        <EffectComposer multisampling={graphicsQuality === 'high' ? 4 : 0}>
-          <Bloom luminanceThreshold={1.1} intensity={0.35} mipmapBlur />
-          <Vignette eskil={false} offset={0.22} darkness={0.28} />
-          <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-        </EffectComposer>
-      )}
     </>
   );
 }

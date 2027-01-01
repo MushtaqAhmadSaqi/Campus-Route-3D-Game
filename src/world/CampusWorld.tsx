@@ -13,6 +13,8 @@ import { DuskAmbience } from './DuskAmbience';
 import { InteriorManager } from './InteriorManager';
 import { LandmarkLabels } from './LandmarkLabels';
 import { NavRoute3D } from './NavRoute3D';
+import { RealisticTrees } from './RealisticTrees';
+import { RoundaboutMonument } from './RoundaboutMonument';
 import { SurroundingTerrain } from './SurroundingTerrain';
 import { WindGrass } from './WindGrass';
 import { WindTrees } from './WindTrees';
@@ -22,10 +24,10 @@ interface CampusWorldProps {
 }
 
 /**
- * Primary COMSATS University Islamabad 3D world powered by the upgraded
- * 6.49 MB `public/models/comsats_campus.glb` (30 PBR meshes/materials),
- * synchronized wind-blown 3D grass/trees, ambient pollen/rain, Dusk LED glow,
- * and seamless OSM + furnished portal interiors.
+ * Primary COMSATS University Islamabad 3D world powered by the upgraded GLB
+ * diorama (with plastic trees stripped), realistic alpha-cutout fan palms &
+ * broadleaf foliage, iconic Main Roundabout Globe Monument, sunlit ground &
+ * tuff-tile pavers, black-and-white curbs, and seamless portal interiors.
  */
 export function CampusWorld({ data }: CampusWorldProps) {
   const [portals, setPortals] = useState<PortalDoorSpec[]>([]);
@@ -37,7 +39,9 @@ export function CampusWorld({ data }: CampusWorldProps) {
   return (
     <group name="campus-world">
       <SurroundingTerrain data={data} />
-      <CampusGlbWorld />
+      <CampusGlbWorld data={data} />
+      <RealisticTrees data={data} />
+      <RoundaboutMonument />
       <WindGrass data={data} />
       <WindTrees />
       <CampusPortals data={data} onPortalsReady={handlePortalsReady} />

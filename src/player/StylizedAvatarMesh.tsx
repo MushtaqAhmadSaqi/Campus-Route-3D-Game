@@ -200,11 +200,11 @@ export function StylizedAvatarMesh({
             <boxGeometry args={[0.42, 0.48, 0.24]} />
             <meshStandardMaterial color="#1e3a5f" roughness={0.72} />
           </mesh>
-          <mesh position={[0, 0.525, 0]} castShadow receiveShadow>
+          <mesh position={[0, 0.525, 0]} receiveShadow>
             <cylinderGeometry args={[0.105, 0.125, 0.055, 10]} />
             <meshStandardMaterial color="#0f2744" roughness={0.75} />
           </mesh>
-          <mesh position={[0, 0.27, 0.122]} castShadow>
+          <mesh position={[0, 0.27, 0.122]}>
             <boxGeometry args={[0.028, 0.44, 0.015]} />
             <meshStandardMaterial color="#e2e8f0" roughness={0.4} metalness={0.3} />
           </mesh>
@@ -218,21 +218,21 @@ export function StylizedAvatarMesh({
             <boxGeometry args={[0.31, 0.4, 0.14]} />
             <meshStandardMaterial color="#1e293b" roughness={0.84} />
           </mesh>
-          <mesh position={[0, 0.36, -0.258]} castShadow receiveShadow>
+          <mesh position={[0, 0.36, -0.258]} receiveShadow>
             <boxGeometry args={[0.22, 0.08, 0.02]} />
             <meshStandardMaterial color={accentColor} roughness={0.55} />
           </mesh>
-          <mesh position={[-0.12, 0.31, 0.01]} castShadow>
+          <mesh position={[-0.12, 0.31, 0.01]}>
             <boxGeometry args={[0.045, 0.41, 0.27]} />
             <meshStandardMaterial color="#0f172a" roughness={0.88} />
           </mesh>
-          <mesh position={[0.12, 0.31, 0.01]} castShadow>
+          <mesh position={[0.12, 0.31, 0.01]}>
             <boxGeometry args={[0.045, 0.41, 0.27]} />
             <meshStandardMaterial color="#0f172a" roughness={0.88} />
           </mesh>
 
           <group ref={headRef} position={[0, 0.54, 0]}>
-            <mesh position={[0, 0.03, 0]} castShadow receiveShadow>
+            <mesh position={[0, 0.03, 0]} receiveShadow>
               <cylinderGeometry args={[0.062, 0.072, 0.08, 8]} />
               <meshStandardMaterial color="#e8b896" roughness={0.76} />
             </mesh>
@@ -240,15 +240,15 @@ export function StylizedAvatarMesh({
               <sphereGeometry args={[0.148, 16, 14]} />
               <meshStandardMaterial color="#f1c29b" roughness={0.72} />
             </mesh>
-            <mesh position={[0, 0.235, -0.018]} castShadow receiveShadow>
+            <mesh position={[0, 0.235, -0.018]} receiveShadow>
               <sphereGeometry args={[0.156, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58]} />
               <meshStandardMaterial color="#1f2937" roughness={0.86} />
             </mesh>
-            <mesh position={[0, 0.275, -0.005]} castShadow receiveShadow>
+            <mesh position={[0, 0.275, -0.005]} receiveShadow>
               <cylinderGeometry args={[0.115, 0.145, 0.09, 12]} />
               <meshStandardMaterial color="#0f2744" roughness={0.7} />
             </mesh>
-            <mesh position={[0, 0.242, 0.132]} rotation={[0.1, 0, 0]} castShadow>
+            <mesh position={[0, 0.242, 0.132]} rotation={[0.1, 0, 0]}>
               <boxGeometry args={[0.175, 0.022, 0.105]} />
               <meshStandardMaterial color={accentColor} roughness={0.55} />
             </mesh>
@@ -267,7 +267,7 @@ export function StylizedAvatarMesh({
           </group>
 
           <group ref={leftUpperArmRef} position={[-0.275, 0.47, 0]}>
-            <mesh castShadow receiveShadow>
+            <mesh receiveShadow>
               <sphereGeometry args={[0.062, 10, 10]} />
               <meshStandardMaterial color="#1e3a5f" roughness={0.74} />
             </mesh>
@@ -276,7 +276,7 @@ export function StylizedAvatarMesh({
               <meshStandardMaterial color="#1e3a5f" roughness={0.74} />
             </mesh>
             <group ref={leftForearmRef} position={[0, -0.26, 0]}>
-              <mesh castShadow receiveShadow>
+              <mesh receiveShadow>
                 <sphereGeometry args={[0.052, 8, 8]} />
                 <meshStandardMaterial color="#0f2744" roughness={0.76} />
               </mesh>
@@ -284,11 +284,11 @@ export function StylizedAvatarMesh({
                 <boxGeometry args={[0.098, 0.22, 0.098]} />
                 <meshStandardMaterial color="#1e3a5f" roughness={0.74} />
               </mesh>
-              <mesh position={[0, -0.22, 0]} castShadow>
+              <mesh position={[0, -0.22, 0]}>
                 <boxGeometry args={[0.104, 0.036, 0.104]} />
                 <meshStandardMaterial color="#e2e8f0" roughness={0.65} />
               </mesh>
-              <mesh position={[0, -0.265, 0]} castShadow receiveShadow>
+              <mesh position={[0, -0.265, 0]} receiveShadow>
                 <sphereGeometry args={[0.052, 10, 10]} />
                 <meshStandardMaterial color="#f1c29b" roughness={0.74} />
               </mesh>
@@ -296,7 +296,7 @@ export function StylizedAvatarMesh({
           </group>
 
           <group ref={rightUpperArmRef} position={[0.275, 0.47, 0]}>
-            <mesh castShadow receiveShadow>
+            <mesh receiveShadow>
               <sphereGeometry args={[0.062, 10, 10]} />
               <meshStandardMaterial color="#1e3a5f" roughness={0.74} />
             </mesh>
@@ -305,7 +305,7 @@ export function StylizedAvatarMesh({
               <meshStandardMaterial color="#1e3a5f" roughness={0.74} />
             </mesh>
             <group ref={rightForearmRef} position={[0, -0.26, 0]}>
-              <mesh castShadow receiveShadow>
+              <mesh receiveShadow>
                 <sphereGeometry args={[0.052, 8, 8]} />
                 <meshStandardMaterial color="#0f2744" roughness={0.76} />
               </mesh>
@@ -313,11 +313,11 @@ export function StylizedAvatarMesh({
                 <boxGeometry args={[0.098, 0.22, 0.098]} />
                 <meshStandardMaterial color="#1e3a5f" roughness={0.74} />
               </mesh>
-              <mesh position={[0, -0.22, 0]} castShadow>
+              <mesh position={[0, -0.22, 0]}>
                 <boxGeometry args={[0.104, 0.036, 0.104]} />
                 <meshStandardMaterial color="#e2e8f0" roughness={0.65} />
               </mesh>
-              <mesh position={[0, -0.265, 0]} castShadow receiveShadow>
+              <mesh position={[0, -0.265, 0]} receiveShadow>
                 <sphereGeometry args={[0.052, 10, 10]} />
                 <meshStandardMaterial color="#f1c29b" roughness={0.74} />
               </mesh>
@@ -331,7 +331,7 @@ export function StylizedAvatarMesh({
             <meshStandardMaterial color="#334155" roughness={0.82} />
           </mesh>
           <group ref={leftShinRef} position={[0, -0.38, 0]}>
-            <mesh castShadow receiveShadow>
+            <mesh receiveShadow>
               <sphereGeometry args={[0.068, 8, 8]} />
               <meshStandardMaterial color="#273449" roughness={0.82} />
             </mesh>
@@ -339,11 +339,11 @@ export function StylizedAvatarMesh({
               <boxGeometry args={[0.132, 0.36, 0.132]} />
               <meshStandardMaterial color="#334155" roughness={0.82} />
             </mesh>
-            <mesh position={[0, -0.385, 0.04]} castShadow receiveShadow>
+            <mesh position={[0, -0.385, 0.04]} receiveShadow>
               <boxGeometry args={[0.148, 0.09, 0.24]} />
               <meshStandardMaterial color="#0f2744" roughness={0.62} />
             </mesh>
-            <mesh position={[0, -0.445, 0.045]} castShadow receiveShadow>
+            <mesh position={[0, -0.445, 0.045]} receiveShadow>
               <boxGeometry args={[0.156, 0.03, 0.255]} />
               <meshStandardMaterial color="#e2e8f0" roughness={0.58} />
             </mesh>
@@ -356,7 +356,7 @@ export function StylizedAvatarMesh({
             <meshStandardMaterial color="#334155" roughness={0.82} />
           </mesh>
           <group ref={rightShinRef} position={[0, -0.38, 0]}>
-            <mesh castShadow receiveShadow>
+            <mesh receiveShadow>
               <sphereGeometry args={[0.068, 8, 8]} />
               <meshStandardMaterial color="#273449" roughness={0.82} />
             </mesh>
@@ -364,11 +364,11 @@ export function StylizedAvatarMesh({
               <boxGeometry args={[0.132, 0.36, 0.132]} />
               <meshStandardMaterial color="#334155" roughness={0.82} />
             </mesh>
-            <mesh position={[0, -0.385, 0.04]} castShadow receiveShadow>
+            <mesh position={[0, -0.385, 0.04]} receiveShadow>
               <boxGeometry args={[0.148, 0.09, 0.24]} />
               <meshStandardMaterial color="#0f2744" roughness={0.62} />
             </mesh>
-            <mesh position={[0, -0.445, 0.045]} castShadow receiveShadow>
+            <mesh position={[0, -0.445, 0.045]} receiveShadow>
               <boxGeometry args={[0.156, 0.03, 0.255]} />
               <meshStandardMaterial color="#e2e8f0" roughness={0.58} />
             </mesh>

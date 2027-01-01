@@ -39,8 +39,20 @@ export function App() {
     };
   }, []);
 
+  const initialCamPos = useMemo<[number, number, number]>(() => {
+    const mode = useGameStore.getState().cameraMode;
+    if (mode === 'first') {
+      return [spawn.position[0], spawn.position[1] + 0.7, spawn.position[2]];
+    }
+    return [
+      spawn.position[0] + Math.sin(spawn.yaw) * 5,
+      spawn.position[1] + 2.2,
+      spawn.position[2] + Math.cos(spawn.yaw) * 5,
+    ];
+  }, [spawn]);
+
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-slate-950">
+    <div className="relative h-screen w-screen overflow-hidden bg-sky-300">
       <Canvas
         shadows
         dpr={preset.dpr}
@@ -48,16 +60,13 @@ export function App() {
           fov: 58,
           near: 0.15,
           far: 2500,
-          position: [
-            spawn.position[0] + Math.sin(spawn.yaw) * 5,
-            spawn.position[1] + 2.2,
-            spawn.position[2] + Math.cos(spawn.yaw) * 5,
-          ],
+          position: initialCamPos,
         }}
         gl={{
           antialias: true,
+          powerPreference: 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.05,
+          toneMappingExposure: 1.08,
         }}
       >
         <Suspense fallback={null}>

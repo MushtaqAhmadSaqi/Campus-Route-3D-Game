@@ -31,7 +31,7 @@ export function CameraRig() {
   const bobPhaseRef = useRef<number>(0);
   const bobWeightRef = useRef<number>(0);
   const initializedRef = useRef(false);
-  const lastModeRef = useRef<CameraMode>('third');
+  const lastModeRef = useRef<CameraMode>(useGameStore.getState().cameraMode);
 
   // Release pointer lock automatically when any modal overlay opens
   useEffect(() => {
@@ -61,6 +61,7 @@ export function CameraRig() {
 
     const onClick = (e: MouseEvent) => {
       if (e.target !== dom) return;
+      useGameStore.getState().markInteracted();
       if (document.pointerLockElement !== dom && !isOverlayOpen()) {
         try {
           const res = dom.requestPointerLock?.() as unknown as Promise<void> | undefined;
@@ -77,6 +78,7 @@ export function CameraRig() {
 
     const onPointerDown = (e: PointerEvent) => {
       if (e.target !== dom) return;
+      useGameStore.getState().markInteracted();
       if (document.pointerLockElement === dom || isOverlayOpen()) {
         return;
       }

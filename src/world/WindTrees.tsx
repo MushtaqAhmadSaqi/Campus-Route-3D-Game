@@ -106,17 +106,14 @@ export function WindTrees() {
     const dummy = dummyRef.current;
 
     if (pollenRef.current && pollenMatRef.current) {
-      const showAmbient = outdoors && rainFactor < 0.72;
+      const showAmbient =
+        ambientSeeds.length > 0 &&
+        outdoors &&
+        rainFactor < 0.72 &&
+        (store.weather === 'windy' || store.timeOfDay === 'golden-hour');
       pollenRef.current.visible = showAmbient;
       if (showAmbient) {
-        const todWarmth =
-          store.timeOfDay === 'golden-hour'
-            ? 0.68
-            : store.timeOfDay === 'morning'
-              ? 0.52
-              : store.timeOfDay === 'dusk'
-                ? 0.22
-                : 0.36;
+        const todWarmth = store.timeOfDay === 'golden-hour' ? 0.65 : 0.42;
         pollenMatRef.current.opacity = todWarmth * (1 - rainFactor * 1.15);
 
         const wrap = 52;
@@ -171,16 +168,18 @@ export function WindTrees() {
 
   return (
     <group name="ambient-wind-particles">
-      <instancedMesh ref={pollenRef} args={[undefined, undefined, ambientSeeds.length]}>
-        <dodecahedronGeometry args={[1, 0]} />
-        <meshBasicMaterial
-          ref={pollenMatRef}
-          transparent
-          opacity={0.45}
-          depthWrite={false}
-          toneMapped={false}
-        />
-      </instancedMesh>
+      {ambientSeeds.length > 0 && (
+        <instancedMesh ref={pollenRef} args={[undefined, undefined, ambientSeeds.length]} visible={false}>
+          <dodecahedronGeometry args={[1, 0]} />
+          <meshBasicMaterial
+            ref={pollenMatRef}
+            transparent
+            opacity={0.45}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </instancedMesh>
+      )}
       <instancedMesh ref={rainRef} args={[undefined, undefined, rainSeeds.length]} visible={false}>
         <boxGeometry args={[1, 1, 1]} />
         <meshBasicMaterial

@@ -28,14 +28,13 @@ function NpcEntity({
     <group position={[npc.position[0], y, npc.position[2]]} rotation={[0, npc.yaw, 0]} name={`npc-${npc.id}`}>
       <StylizedAvatarMesh accentColor={npc.avatarColor} getPose={getPose} />
       {!hideLabel && (
-        <Html position={[0, 2.08, 0]} center distanceFactor={36} occlude={false} style={{ pointerEvents: 'none' }}>
-          <div className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/25 bg-slate-950/85 px-2.5 py-0.5 text-[10px] font-semibold text-white shadow-md">
+        <Html position={[0, 2.08, 0]} center occlude={false} style={{ pointerEvents: 'none' }}>
+          <div className="flex items-center gap-1 whitespace-nowrap rounded-full border border-white/25 bg-slate-900/70 px-2 py-0.5 text-[10px] font-medium text-white shadow-sm backdrop-blur-[2px]">
             <span
               className="h-1.5 w-1.5 rounded-full"
               style={{ backgroundColor: npc.avatarColor }}
             />
             <span>{npc.name}</span>
-            <span className="text-slate-400">· {npc.role}</span>
           </div>
         </Html>
       )}
@@ -49,9 +48,10 @@ export function CampusNPCs() {
   const lobbyOpen = useGameStore((s) => s.lobbyOpen);
   const settingsOpen = useGameStore((s) => s.settingsOpen);
   const activeNpcId = useGameStore((s) => s.activeNpcId);
+  const playerPosition = useGameStore((s) => s.playerPosition);
   const terrainVersion = useTerrainReadyVersion();
 
-  const hideLabels =
+  const hideAllLabels =
     activeMiniGame === 'hide-and-seek' ||
     mapOpen ||
     lobbyOpen ||
@@ -67,9 +67,20 @@ export function CampusNPCs() {
 
   return (
     <group name="campus-npcs">
-      {CAMPUS_NPCS.map((npc, i) => (
-        <NpcEntity key={npc.id} npc={npc} y={npcHeights[i]} hideLabel={hideLabels} />
-      ))}
+      {CAMPUS_NPCS.map((npc, i) => {
+        const dist = Math.hypot(
+          playerPosition[0] - npc.position[0],
+          playerPosition[2] - npc.position[2]
+        );
+        return (
+          <NpcEntity
+            key={npc.id}
+            npc={npc}
+            y={npcHeights[i]}
+            hideLabel={hideAllLabels || dist > 24}
+          />
+        );
+      })}
     </group>
   );
 }

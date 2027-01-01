@@ -1,5 +1,7 @@
 import {
   QUALITY_PRESETS,
+  TIME_OF_DAY_ORDER,
+  TIME_OF_DAY_PRESETS,
   WEATHER_ORDER,
   WEATHER_PRESETS,
   type GraphicsQuality,
@@ -27,6 +29,12 @@ export function SettingsModal({ spawnPosition, spawnYaw }: SettingsModalProps) {
   const setSettingsOpen = useGameStore((s) => s.setSettingsOpen);
   const graphicsQuality = useGameStore((s) => s.graphicsQuality);
   const setGraphicsQuality = useGameStore((s) => s.setGraphicsQuality);
+  const timeOfDay = useGameStore((s) => s.timeOfDay);
+  const setTimeOfDay = useGameStore((s) => s.setTimeOfDay);
+  const cameraMode = useGameStore((s) => s.cameraMode);
+  const setCameraMode = useGameStore((s) => s.setCameraMode);
+  const labelsVisible = useGameStore((s) => s.labelsVisible);
+  const toggleLabels = useGameStore((s) => s.toggleLabels);
   const weather = useGameStore((s) => s.weather);
   const setWeather = useGameStore((s) => s.setWeather);
   const soundMuted = useGameStore((s) => s.soundMuted);
@@ -62,7 +70,7 @@ export function SettingsModal({ spawnPosition, spawnYaw }: SettingsModalProps) {
           <div>
             <h2 className="text-base font-bold tracking-wide">Settings</h2>
             <p className="text-xs text-slate-400">
-              Performance, weather, controls & audio preferences
+              Performance, lighting, camera, weather & audio preferences
             </p>
           </div>
           <button
@@ -74,7 +82,7 @@ export function SettingsModal({ spawnPosition, spawnYaw }: SettingsModalProps) {
           </button>
         </div>
 
-        <div className="space-y-4 p-5 text-xs">
+        <div className="max-h-[75vh] space-y-4 overflow-y-auto p-5 text-xs">
           {/* Graphics Quality */}
           <div>
             <div className="flex items-center justify-between">
@@ -100,8 +108,71 @@ export function SettingsModal({ spawnPosition, spawnYaw }: SettingsModalProps) {
               ))}
             </div>
             <p className="mt-1.5 text-[10px] text-slate-400">
-              Adjusts DPR, follow-shadow resolution, post-processing Bloom/ACES, particles, and 3D grass density.
+              Uses native ACES Filmic tone mapping, capped DPR (≤1.5), 1024/2048 soft follow-shadows, and adaptive foliage density.
             </p>
+          </div>
+
+          {/* Time of Day */}
+          <div>
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-slate-200">Time of Day [T]</span>
+              <span className="text-[11px] text-amber-300">
+                {TIME_OF_DAY_PRESETS[timeOfDay].label}
+              </span>
+            </div>
+            <div className="mt-2 grid grid-cols-4 gap-1.5">
+              {TIME_OF_DAY_ORDER.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setTimeOfDay(t)}
+                  className={`rounded-xl border px-2 py-1.5 text-[11px] font-semibold transition ${
+                    timeOfDay === t
+                      ? 'border-amber-400/70 bg-amber-500/25 text-amber-100'
+                      : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                  }`}
+                >
+                  {TIME_OF_DAY_PRESETS[t].label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Camera & Building Labels */}
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <div className="mb-1.5 font-semibold text-slate-200">Camera View [V]</div>
+              <div className="grid grid-cols-2 gap-1">
+                {(['first', 'third'] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setCameraMode(mode)}
+                    className={`rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition ${
+                      cameraMode === mode
+                        ? 'border-sky-400/70 bg-sky-500/25 text-sky-100'
+                        : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                    }`}
+                  >
+                    {mode === 'first' ? '1st' : '3rd'}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <div className="mb-1.5 font-semibold text-slate-200">Building Labels [L]</div>
+              <button
+                type="button"
+                onClick={toggleLabels}
+                className={`w-full rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition ${
+                  labelsVisible
+                    ? 'border-emerald-400/70 bg-emerald-500/20 text-emerald-100'
+                    : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                }`}
+              >
+                {labelsVisible ? 'Shown' : 'Hidden'}
+              </button>
+            </div>
           </div>
 
           {/* Weather */}

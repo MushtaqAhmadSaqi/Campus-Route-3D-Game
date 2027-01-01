@@ -85,7 +85,7 @@ export function SurroundingTerrain({ data }: SurroundingTerrainProps) {
       if (inside) {
         // Safely underneath the GLB terrain_skirt (-10.06m min) to avoid clipping
         pos.setY(i, -11.8);
-        col.set('#3d4c36');
+        col.set('#5a883d');
       } else {
         let edgeDist = 999;
         if (wx >= minX - 180 && wx <= maxX + 180 && wz >= minZ - 180 && wz <= maxZ + 180) {
@@ -122,9 +122,9 @@ export function SurroundingTerrain({ data }: SurroundingTerrainProps) {
           0.2 * Math.cos(wx * 0.031 - wz * 0.024);
         const hTint = Math.min(1, Math.max(0, (y + 8) / 36));
         col.setRGB(
-          0.27 + shade * 0.09 + hTint * 0.07,
-          0.36 + shade * 0.1 + hTint * 0.04,
-          0.23 + shade * 0.05 + hTint * 0.03
+          0.38 + shade * 0.1 + hTint * 0.08,
+          0.54 + shade * 0.11 + hTint * 0.05,
+          0.27 + shade * 0.05 + hTint * 0.05
         );
       }
 
@@ -154,13 +154,13 @@ export function SurroundingTerrain({ data }: SurroundingTerrainProps) {
   return (
     <group name="surrounding-islamabad-terrain">
       <mesh geometry={valleyGeo} receiveShadow>
-        <meshStandardMaterial vertexColors roughness={0.97} metalness={0.0} />
+        <meshStandardMaterial vertexColors roughness={0.96} metalness={0.0} />
       </mesh>
       <mesh geometry={nearRidgeGeo}>
-        <meshStandardMaterial color="#4e635a" roughness={0.98} metalness={0.0} />
+        <meshStandardMaterial color="#6b8a8e" roughness={0.97} metalness={0.0} />
       </mesh>
       <mesh geometry={farRidgeGeo}>
-        <meshStandardMaterial color="#677e84" roughness={0.98} metalness={0.0} />
+        <meshStandardMaterial color="#8faec2" roughness={0.98} metalness={0.0} />
       </mesh>
     </group>
   );

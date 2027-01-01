@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { QUALITY_PRESETS } from '../data/campusConfig';
 import type { CampusOsmData } from '../data/osmTypes';
@@ -43,25 +44,21 @@ function polyArea(pts: XZ[]): number {
   return Math.abs(sum) * 0.5;
 }
 
-/**
- * Compact 3-crossed tapered curved grass clump geometry (18 tris/clump)
- * with explicit `aBladeY` vertex attribute (`0` root -> `1` tip).
- */
-function buildGrassClumpGeometry(): THREE.BufferGeometry {
+function buildShortTuftGeometry(): THREE.BufferGeometry {
   const positions: number[] = [];
   const normals: number[] = [];
   const bladeYs: number[] = [];
 
   const angles = [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3];
-  const heights = [0.46, 0.54, 0.42];
-  const halfW = 0.085;
+  const heights = [0.2, 0.24, 0.17];
+  const halfW = 0.048;
 
   for (let b = 0; b < 3; b++) {
     const ang = angles[b];
     const h = heights[b];
     const cosA = Math.cos(ang);
     const sinA = Math.sin(ang);
-    const lean = 0.14;
+    const lean = 0.06;
     const rx = cosA;
     const rz = -sinA;
     const fx = sinA;
@@ -69,23 +66,12 @@ function buildGrassClumpGeometry(): THREE.BufferGeometry {
 
     const addVert = (w: number, y: number, f: number, by: number) => {
       positions.push(rx * w + fx * f, y, rz * w + fz * f);
-      // Upward-biased normal for soft natural daylight & shadow reception
-      normals.push(fx * 0.25, 0.94, fz * 0.25);
+      normals.push(fx * 0.2, 0.96, fz * 0.2);
       bladeYs.push(by);
     };
 
-    // Lower quad (2 triangles): root (0) -> mid (0.55)
     addVert(-halfW, 0, 0, 0);
     addVert(halfW, 0, 0, 0);
-    addVert(halfW * 0.58, h * 0.55, lean * 0.35, 0.55);
-
-    addVert(-halfW, 0, 0, 0);
-    addVert(halfW * 0.58, h * 0.55, lean * 0.35, 0.55);
-    addVert(-halfW * 0.58, h * 0.55, lean * 0.35, 0.55);
-
-    // Upper tip triangle: mid (0.55) -> tip (1.0)
-    addVert(-halfW * 0.58, h * 0.55, lean * 0.35, 0.55);
-    addVert(halfW * 0.58, h * 0.55, lean * 0.35, 0.55);
     addVert(0, h, lean, 1.0);
   }
 
@@ -97,26 +83,27 @@ function buildGrassClumpGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Scatters real 3D wind-blown grass clumps across OSM campus parks, gardens,
- * playgrounds, and Cricket Ground using a single shadow-receiving InstancedMesh.
- * Uses `sampleLawnGroundHeight` so zero grass ever grows on roads, pavers, or courts.
+ * Subtle, low-profile lawn tuft layer disabled on Low/Medium (zero startup
+ * raycasts or GPU overhead). On High only, auto-hides whenever rolling FPS
+ * dips below 50 so performance stays smooth.
  */
 export function WindGrass({ data }: WindGrassProps) {
   const graphicsQuality = useGameStore((s) => s.graphicsQuality);
   const targetCount = QUALITY_PRESETS[graphicsQuality].grassCount;
   const terrainVersion = useTerrainReadyVersion();
   const meshRef = useRef<THREE.InstancedMesh>(null);
+  const fpsAccumRef = useRef({ frames: 0, time: 0, visible: true });
 
-  const geometry = useMemo(() => buildGrassClumpGeometry(), []);
+  const geometry = useMemo(() => buildShortTuftGeometry(), []);
 
   const material = useMemo(() => {
     const mat = new THREE.MeshStandardMaterial({
       color: '#ffffff',
-      roughness: 0.84,
+      roughness: 0.9,
       metalness: 0.0,
       side: THREE.DoubleSide,
     });
-    mat.customProgramCacheKey = () => 'comsats-wind-grass-v1';
+    mat.customProgramCacheKey = () => 'comsats-wind-grass-v2';
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = windUniforms.uTime;
       shader.uniforms.uWindStrength = windUniforms.uWindStrength;
@@ -140,14 +127,12 @@ varying float vBladeY;`
 vBladeY = aBladeY;
 vec4 instOrigin = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
 float distToPlayer = length(instOrigin.xz - uPlayerPos.xz);
-float distFade = smoothstep(72.0, 46.0, distToPlayer);
+float distFade = smoothstep(24.0, 14.0, distToPlayer);
 transformed *= distFade;
-float gust = sin(uTime * 1.65 + dot(instOrigin.xz, uWindDir) * 0.14);
-float flutter = sin(uTime * 3.4 + instOrigin.x * 0.65 + instOrigin.z * 0.55) * 0.3;
-float bend = (gust * 0.24 + flutter * 0.11 + 0.07) * uWindStrength * aBladeY * aBladeY * distFade;
+float gust = sin(uTime * 1.65 + dot(instOrigin.xz, uWindDir) * 0.16);
+float bend = (gust * 0.12 + 0.04) * uWindStrength * aBladeY * distFade;
 transformed.x += uWindDir.x * bend;
-transformed.z += uWindDir.y * bend;
-transformed.y -= abs(bend) * 0.18;`
+transformed.z += uWindDir.y * bend;`
       );
 
       shader.fragmentShader = shader.fragmentShader.replace(
@@ -159,7 +144,7 @@ varying float vBladeY;`
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-diffuseColor.rgb *= mix(vec3(0.46, 0.50, 0.42), vec3(1.16, 1.12, 0.96), vBladeY);`
+diffuseColor.rgb *= mix(vec3(0.76, 0.84, 0.68), vec3(1.12, 1.16, 0.98), vBladeY);`
       );
     };
     return mat;
@@ -172,8 +157,8 @@ diffuseColor.rgb *= mix(vec3(0.46, 0.50, 0.42), vec3(1.16, 1.12, 0.96), vBladeY)
     };
   }, [geometry, material]);
 
-  // Precompute lawn polygons, building exclusion boxes, and road exclusion segments once
   const spatial = useMemo(() => {
+    if (targetCount === 0) return null;
     const lawns: LawnPoly[] = [];
     let total = 0;
 
@@ -226,18 +211,24 @@ diffuseColor.rgb *= mix(vec3(0.46, 0.50, 0.42), vec3(1.16, 1.12, 0.96), vBladeY)
     }
 
     return { lawns, totalArea: total, buildings, roadSegs };
-  }, [data]);
+  }, [data, targetCount]);
 
   const placements = useMemo(() => {
-    if (terrainVersion <= 0 || spatial.lawns.length === 0 || spatial.totalArea <= 0) {
+    if (
+      targetCount === 0 ||
+      !spatial ||
+      terrainVersion <= 0 ||
+      spatial.lawns.length === 0 ||
+      spatial.totalArea <= 0
+    ) {
       return [];
     }
     const rand = makeSeededRand(20261231);
     const out: { x: number; y: number; z: number; yaw: number; scaleXZ: number; scaleY: number; r: number; g: number; b: number }[] = [];
-    const maxAttempts = targetCount * 5;
-    const cRoot = new THREE.Color('#3d592c');
-    const cOlive = new THREE.Color('#4f6b33');
-    const cSun = new THREE.Color('#668741');
+    const maxAttempts = targetCount * 4;
+    const cRoot = new THREE.Color('#5f943c');
+    const cMid = new THREE.Color('#6ea647');
+    const cSun = new THREE.Color('#80b854');
     const tmp = new THREE.Color();
 
     for (let attempt = 0; attempt < maxAttempts && out.length < targetCount; attempt++) {
@@ -257,9 +248,7 @@ diffuseColor.rgb *= mix(vec3(0.46, 0.50, 0.42), vec3(1.16, 1.12, 0.96), vBladeY)
       let blocked = false;
       for (let i = 0; i < spatial.buildings.length; i++) {
         const b = spatial.buildings[i];
-        if (x < b.bounds.minX || x > b.bounds.maxX || z < b.bounds.minZ || z > b.bounds.maxZ) {
-          continue;
-        }
+        if (x < b.bounds.minX || x > b.bounds.maxX || z < b.bounds.minZ || z > b.bounds.maxZ) continue;
         if (pointInPolygonXZ([x, z], b.poly)) {
           blocked = true;
           break;
@@ -280,23 +269,17 @@ diffuseColor.rgb *= mix(vec3(0.46, 0.50, 0.42), vec3(1.16, 1.12, 0.96), vBladeY)
       const y = sampleLawnGroundHeight(x, z);
       if (y === null) continue;
 
-      const patch =
-        0.5 +
-        0.3 * Math.sin(x * 0.08 + z * 0.06) +
-        0.2 * Math.cos(x * 0.19 - z * 0.14);
-      if (patch < 0.48) {
-        tmp.copy(cRoot).lerp(cOlive, patch / 0.48);
-      } else {
-        tmp.copy(cOlive).lerp(cSun, Math.min(1, (patch - 0.48) / 0.52));
-      }
+      const patch = 0.5 + 0.3 * Math.sin(x * 0.08 + z * 0.06) + 0.2 * Math.cos(x * 0.19 - z * 0.14);
+      if (patch < 0.48) tmp.copy(cRoot).lerp(cMid, patch / 0.48);
+      else tmp.copy(cMid).lerp(cSun, Math.min(1, (patch - 0.48) / 0.52));
 
       out.push({
         x,
-        y: y - 0.02,
+        y: y - 0.015,
         z,
         yaw: rand() * Math.PI * 2,
-        scaleXZ: 0.8 + rand() * 0.7,
-        scaleY: 0.65 + rand() * 0.7,
+        scaleXZ: 0.75 + rand() * 0.5,
+        scaleY: 0.65 + rand() * 0.45,
         r: tmp.r,
         g: tmp.g,
         b: tmp.b,
@@ -324,10 +307,25 @@ diffuseColor.rgb *= mix(vec3(0.46, 0.50, 0.42), vec3(1.16, 1.12, 0.96), vBladeY)
     }
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    mesh.computeBoundingSphere();
   }, [placements]);
 
-  if (placements.length === 0) return null;
+  // Auto-disable individual tufts whenever rolling FPS drops below 50
+  useFrame((_, delta) => {
+    const mesh = meshRef.current;
+    if (!mesh) return;
+    const acc = fpsAccumRef.current;
+    acc.frames += 1;
+    acc.time += delta;
+    if (acc.time >= 0.75) {
+      const fps = acc.frames / acc.time;
+      acc.frames = 0;
+      acc.time = 0;
+      acc.visible = fps >= 50;
+      mesh.visible = acc.visible;
+    }
+  });
+
+  if (targetCount === 0 || placements.length === 0) return null;
 
   return (
     <instancedMesh
